@@ -13,8 +13,8 @@ fail() { echo "G7a FAIL: $*"; exit 1; }
 apt-get update -qq && apt-get install -y -qq git >/dev/null || fail "no git"
 cd /tmp && git clone -q repo.bundle probe || fail "bundle"
 # the README quick start, with only the clone address swapped
-sed -n '/^## 60-second quick start/,/^## /p' probe/README.md | sed -n '/^```$/,/^```$/p' | sed '/^```$/d' \
-    | head -3 | sed 's#https://github.com/SignalEngine/print-engineer#/tmp/repo.bundle print-engineer#' > quick.sh
+sed -n '/^## Try it in 60 seconds/,/^## /p' probe/README.md | sed -n '1,/^```$/!{/^```$/q;p}' \
+    | sed 's#https://github.com/SignalEngine/print-engineer#/tmp/repo.bundle print-engineer#' > quick.sh
 grep -qxF './install.sh' quick.sh || fail "the README install line was not found"
 set -e; . ./quick.sh; set +e
 for example in drawer-rattle falls-apart openscad-box; do

@@ -1,4 +1,5 @@
 import http.client
+import socket
 import http.server
 import sys
 import threading
@@ -59,9 +60,10 @@ def test_304_gets_no_body_and_chunked_upload_is_refused():
         c.request("GET", "/x")
         r = c.getresponse()
         assert r.status == 304 and r.getheader("Transfer-Encoding") is None and r.read() == b""
-        c = http.client.HTTPConnection(*relay.server_address, timeout=10)
-        c.request("POST", "/x", body=iter([b"hello"]), encode_chunked=True)
-        assert c.getresponse().status == 411
+        # one write: the relay answers 411 after the headers and closes, so a client still sending chunks gets EPIPE
+        with socket.create_connection(relay.server_address, timeout=10) as s:
+            s.sendall(b"POST /x HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n0\r\n\r\n")
+            assert s.makefile("rb").readline().split()[1] == b"411"
     finally:
         relay.shutdown()
         viewer.shutdown()

@@ -19,11 +19,13 @@ def _parser():
 
     command("check", "fit, hold, stack-up and motion checks of an assembly folder")
     slicing = [command("printable", "slice every part: supports, bed contact, wall thickness"),
-               command("orient", "find the best way up for one part", "stl")]
+               command("orient", "find the best way up for one part", "stl"),
+               command("slice-sweep", "slice each part every way up, with and without supports, at 3 infills")]
     for c in slicing:
         c.add_argument("--printer", help='a project .3mf, or a printer name such as "Prusa MK4"')
         c.add_argument("--orca", help="path to the OrcaSlicer program")
     slicing[1].add_argument("--write", action="store_true", help="save the winner in the folder's print.json")
+    slicing[2].add_argument("--part", help="sweep only this part; the others in sweep.json are kept")
     command("probe", "report what is in a folder; judges nothing")
     command("guide", "write assembly instructions and an animation")
     command("view", "write view.glb and print a viewer link")
@@ -33,7 +35,7 @@ def _parser():
 
 def main(argv=None):
     a = _parser().parse_args(argv)
-    if a.command in ("printable", "orient") and a.orca:
+    if a.command in ("printable", "orient", "slice-sweep") and a.orca:
         os.environ["ORCA_SLICER"] = a.orca      # before slice_gate is imported; its subprocesses inherit it
     if a.command == "check":
         from print_engineer import check
@@ -41,6 +43,9 @@ def main(argv=None):
     if a.command == "printable":
         from print_engineer import printable
         return printable.main(a.folder, a.printer)
+    if a.command == "slice-sweep":
+        from print_engineer import slice_sweep
+        return slice_sweep.main(a.folder, a.part, a.printer)
     if a.command == "orient":
         from print_engineer import orient
         return orient.main(a.stl, a.printer, a.write)

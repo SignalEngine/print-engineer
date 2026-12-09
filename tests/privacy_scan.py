@@ -8,11 +8,11 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-PRIVATE = ["/ro" "ot", "Ja" "mes", "pow" "leads", r"178\.10" "4", "Signal" "Engine"]
+PRIVATE = ["/ro" "ot", "Ja" "mes", "pow" "leads", r"178\.10" "4"]  # the repo owner, SignalEngine, is public since release
 KEYS = ["sk_" "live", "sk_" "test", "pk_" "live", "api[_-]?" "key", "sec" "ret", "pass" "word", "to" "ken", "bear" "er",
         "PROVI" "SION", "CONV" "EX_", "CLE" "RK_", r"178\.10" r"4\.", "user" "_[A-Za-z0-9]{20}"]
 PATTERN = re.compile("|".join(PRIVATE + KEYS).encode())
-PLANTED = ["/ro" "ot/x", "Ja" "mes", "pow" "leads", "178.10" "4.1.1", "Signal" "Engine", "sk_" "live_x", "sk_" "test_x",
+PLANTED = ["/ro" "ot/x", "Ja" "mes", "pow" "leads", "178.10" "4.1.1", "sk_" "live_x", "sk_" "test_x",
            "pk_" "live_x", "api_" "key", "sec" "ret", "pass" "word", "to" "ken", "bear" "er", "PROVI" "SION",
            "CONV" "EX_URL", "CLE" "RK_ID", "user" "_" + "a1" * 10]
 

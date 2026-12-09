@@ -1,4 +1,4 @@
-Written for print-engineer 0.1.0. Use before printing a 3D-printed assembly, or when printed parts rattle, jam, fall apart or need supports: checks fit at printed size, what holds each part, motion, and real slicer supports.
+Written for print-engineer 0.2.0. Use before printing a 3D-printed assembly, or when printed parts rattle, jam, fall apart or need supports: checks fit at printed size, what holds each part, motion, and real slicer supports.
 
 # print-engineer
 
@@ -37,8 +37,12 @@ One eng folder with an STL per part, all exported in the same assembled position
     "$PE" check <folder>                 # fit, hold, covers off, stack-up, motion
     "$PE" printable <folder>             # slices every part (needs OrcaSlicer); --printer "Prusa MK4" or a project .3mf
     "$PE" orient <part.stl> --write      # best way up for one part
+    "$PE" slice-sweep <folder>           # after printable passes: best way up, supports and infill per part
 
 Exit 0 passed, 1 a check failed, 2 setup or input problem.
+If the user names a printer, pass `--printer "<name>"`.
+After `printable` passes, run `slice-sweep` and show the user each part's `USE THIS` line from `<folder>/sweep.md`.
+A winner with supports is a proposal: the user approves the support before printing.
 
 ## Step 3: when a row FAILs
 

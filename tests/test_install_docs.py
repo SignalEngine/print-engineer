@@ -15,6 +15,7 @@ SHELL = [ROOT / "install.sh", *sorted((ROOT / "examples").glob("*/run.sh"))]
 
 # every place the code starts a program, and the table rows it needs; a new place fails until it is listed here
 STARTS = {
+    ("docs/make_images.py", "command"): ["ffmpeg"],      # the README GIFs
     ("print_engineer/doctor.py", "command"): [],          # runs --version of the programs found by which()
     ("print_engineer/guide.py", "command"): ["ffmpeg"],   # the gif and the mp4
     ("print_engineer/printable.py", "[sys.executable, '-B', script, *args]"): ["Python 3.12 and packages"],
@@ -62,7 +63,7 @@ def uses():
 
 
 def problems(readme):
-    section = readme.split("## What you need to install", 1)[1].split("\n## ", 1)[0]
+    section = readme.split("\n## Install\n", 1)[1].split("\n## ", 1)[0]
     tools, env = section.split("### Environment variables")
     table = {line.split("|")[1].strip(): line for line in tools.splitlines() if line.startswith("| ")}
     listed = set(re.findall(r"^\| `([A-Z_]+)` \|", env, re.M))

@@ -1,93 +1,234 @@
 # print-engineer
 
-Checks that a 3D-printed assembly fits, holds, moves and prints, before you print it.
+You draw the parts. print-engineer checks they fit, hold, move and print, then writes the build guide.
 
-![A printed robot torso with its drawer pulled out](docs/images/hero.png)
+Lid too tight? Clip falls out? Needs supports you did not expect? It finds out before you print.
 
-## What it catches that others don't
+![A drawer with 0.791 mm of play fails, then the fixed drawer slides in and passes](docs/images/opener.gif)
 
-Most mesh checks look at the perfect CAD shape. These four look at the printed part and the built assembly.
+You change the part in CAD; print-engineer checks it again. Play = how far the closed drawer can move.
 
-- **Fit at printed size.** Every joint is measured with the printer's error added and removed.
-  Why: a clamp was loose in the hand while its CAD check passed. A 2.0 mm hole seized on a 1.75 mm filament pin; 2.3 mm turns.
-- **Hold with the covers off.** Every part is pushed in six directions, at the last step and with covers removed.
-  Why: a test piece fell apart in the hand. Its parts were held only by the cover.
-- **Real slicer supports.** Each part is sliced by OrcaSlicer, and support blocks are counted.
-  Why: a bag holder printed with no supports turned to spaghetti. Its closed end was a 46 mm roof over a hollow tube.
-- **Bought-part keep-outs.** A board, servo or plug has a size with a named source, and printed parts may not enter
-  the space its plug needs. We have no failed print to show for this one: it exists because sizes were being guessed.
+## What you get
 
-## 60-second quick start
+- Checks fit at printed size, not CAD size, for every joint.
+- Checks no part can slide or fall out, also with the covers off.
+- Finds the best way up for each part and counts real slicer supports.
+- Gives you ready-made clips, pins and dovetails to add to your design.
+- Writes an assembly guide with pictures and an animation, and opens a 3D viewer.
 
-You need Python 3.12 or newer and git.
+Strength is checked only for clip and tab bending.
+
+## Try it in 60 seconds
+
+Needs Python 3.12 or newer and git. `python3 --version` shows your Python; install commands for each system are
+under [Install](#install). The 60 seconds start once those two are installed.
 
 ```
+python3 --version          # needs 3.12 or newer
 git clone https://github.com/SignalEngine/print-engineer
 cd print-engineer
 ./install.sh
+export PATH="$PWD/.venv/bin:$PATH"   # so print-engineer runs from any folder
 bash examples/drawer-rattle/run.sh
 ```
 
-`install.sh` makes `.venv`, installs the checks into it and links the Claude Code skill into `~/.claude/skills/`.
-In Claude Code, ask: "check my print assembly in this folder".
+`./install.sh` takes about 30 seconds. It makes `.venv` here and links the Claude Code skill into `~/.claude/skills/`.
+It uses the `python3` on your PATH. Older `python3`? Install 3.12 (macOS: `brew install python@3.12`, untested;
+Ubuntu: `sudo apt install python3.12 python3.12-venv`) and run `PYTHON=python3.12 ./install.sh`.
+
+The first FAIL is on purpose: it is the broken drawer. The last lines are:
+
+```
+FAIL torso.stl~drawer.stl slide/PLA gap=0.3 tight=0.2 loose=0.791 limits=[0.05, 0.4] (FDM design rules: free sliding fit 0.25-0.3 per side)
+FAIL: 6/7 checks passed, 0/12 hold rows failed, 0/0 chains failed, 0/1 sweep rows failed
+exit 1
+== after
+PASS: 7/7 checks passed, 0/12 hold rows failed, 0/0 chains failed, 0/1 sweep rows failed
+exit 0
+```
+
+In the summary line, hold rows are pushes of 1 mm on each part that is not fixed: down at a middle build step, all six
+directions at the last step and with covers off. Chains are the stacked-play limits in `assembly.json`. Sweep rows are
+the moving parts slid through their travel.
+
+`gap` is the smallest CAD gap. `tight` and `loose` are the smallest and largest gap per side after printing: the
+part's play each way (or the gap, if it is not trapped) minus and plus the printer error. `limits` is the allowed range.
+
+If something fails: `.venv/bin/print-engineer doctor`
+
+It does not draw parts. Any CAD tool, or Claude, draws them. [Now try your own part](#use-it-on-your-design).
+
+## Use it on your design
+
+The fit and hold checks need only the install above. Supports, walls and best way up also need OrcaSlicer
+(see [Install](#install)). The check takes about 5 seconds, plus your export time.
+
+1. `./install.sh` already linked the skill into `~/.claude/skills/`. The skill finds the tool through that link; do not
+   move or delete the clone folder.
+2. Export one STL per part from your CAD into one folder. Keep every part in its assembled position: do not move parts
+   to the origin. A lid laid out beside the box must be moved to its closed position before export.
+   - OpenSCAD: one module per part and a `part` variable picks which one to draw. This is how the
+     [openscad-box example](examples/openscad-box/box.scad) does it:
+     ```
+     part = "box";
+     module box() { ... }
+     module lid() { ... }
+     if (part == "box") box(); else lid();
+     ```
+     Then `openscad --export-format binstl -D 'part="lid"' -o lid.stl box.scad`, once per part.
+   - Fusion: export each body as STL without moving it (not tested here).
+3. Open a new terminal in that folder. Set PATH with the clone's full path (in the clone, `echo "$PWD/.venv/bin"`
+   prints it): `export PATH="/full/path/to/print-engineer/.venv/bin:$PATH"`. Set `ORCA_SLICER` again too, if you use
+   it. Add both lines to your shell profile so you only do this once. Then start `claude`.
+4. Type: "check my print assembly in this folder". Tell Claude the material (PLA, PETG-CF ...). The slicer checks
+   assume a Bambu Lab A1 with generic PLA. For another printer tell Claude your printer, or run
+   `print-engineer printable <folder> --printer "Prusa MK4"`.
+5. The skill asks once: "How should the parts join: clips, melt-in threaded inserts, glue or screws?" This is how the
+   parts that stay together join:
+   - glue: they are glued. A lid that slides off is still fine: its own joint is a sliding one.
+   - clips: they snap together.
+   - melt-in threaded inserts or screws: shown as a NOTE, not checked yet.
+   - A snap-on lid: answer for the other parts; Claude sets the lid up as a snap joint. A snap joint gets a bending
+     check of its clip arm (length, thickness, width and how far it bends, parts modelled touching), not a gap row.
+     `print-engineer probe` lists it as "bending check, no gap row".
+
+   A lid that comes off? Answer for the parts that stay together; Claude sets the lid up as a sliding joint itself.
+   Example: a box with a sliding lid. Answer "glue" (nothing else is fixed); the lid is a slide joint.
+   Only a box and its lid, nothing else? Answer "glue". The answer never changes a PASS or FAIL; it only adds notes.
+6. It writes the 4 files ([what they hold](#describing-your-own-assembly)) and prints the result.
+   `print-engineer probe <folder>` reports what is already there and what each part can still move.
+7. FAIL: fix the part in CAD, re-export, and ask Claude to check again. What to change:
+   - fit: set the gap to the [fit table](#after-a-fail) value.
+   - hold: add a part, glue or a catch that blocks the named direction.
+   - supports: run `print-engineer orient <part.stl> --write`, or reshape the overhang.
+   - wall: make it thicker than the printed minimum.
+   - no fit row: a line ending in `(no fit row for (slide, PETG))` (`probe` says "no fit row: print a test piece
+     first") means the table has no measured gap for that joint and material yet. Print a small test piece of that
+     joint at 2-3 gaps, keep the one that works, and add a row to `print_engineer/fits.py` with that print as its
+     source, for example
+     `Row("slide", "PETG", 0.30, 0.40, "my test piece 2026-12-10: 0.30 slides, 0.20 jams", "a1"),`
+     (kind, material, gap per side, loose limit, source, rank).
+     `a1` is the rank for your own test print, on any printer.
+
+   PASS: print it.
+8. Want the build guide? Ask Claude for the assembly guide (the skill's Step 4 runs `print-engineer guide`; needs f3d
+   and ffmpeg). Want to spin it in 3D? Run `print-engineer view <folder>` (needs the cad viewer).
+
+By hand instead: write the [4 files](#describing-your-own-assembly) yourself, then run `print-engineer check <folder>`.
+
+## How the checks work
+
+### Fit at printed size
+
+![A box and its sliding lid cut across: the lid overlaps the wall and fails, then has a clear gap and passes](docs/images/fit.gif)
+
+A sliding lid on a box (the openscad-box example). Every joint is measured with the printer's error added and removed.
+
+Why: a clamp was loose in the hand while its CAD check passed. A 2.0 mm hole seized on a 1.75 mm filament pin; 2.3 mm turns.
+
+#### After a FAIL
+
+Change the gap in CAD to the fit table's value for that joint, re-export, and check again. print-engineer prints the
+source of the value it checked against at the end of each line. It prints no suggested gap: use the table value.
+
+| Joint | Material | Gap per side (mm) | Source |
+|---|---|---|---|
+| glue | PLA | 0.15 | design value: glued joins 0.15 per side |
+| slide | PLA | 0.3 | FDM design rules: free sliding fit 0.25-0.3 per side |
+| rotate | PLA | 0.3 | FDM mechanism rules: printed shaft in hole 0.25-0.3 per side |
+| rotate | PETG-CF | 0.275 | A1 test strip 2026-12-03: 2.3 hole for a 1.75 filament pin (2.0 seized) |
+| pivot-hold | PLA | 0.2 | A1 strip v2 hand test 2026-12-07 (J20/J25 pass, J30 fail); limits measured by slop on the test strip meshes |
+| print-in-place | PLA | 0.71 | measured from a proven print-in-place file (4 rings): 0.71-0.73; FDM mechanism rules: >= 0.4 |
+
+Per side: a 0.30 mm slide gap makes the lid 0.60 mm narrower than its opening.
+
+#### Where the numbers come from
+
+- Gaps are per side. Rows are ranked: measured on a Bambu Lab A1 test print (`a1`), then measured from a proven
+  file, then a published guide. The `a1` rows were measured on a Bambu Lab A1. The others are from published guides,
+  not measured.
+- Printed size is the CAD play (or gap) minus and plus the printer error, 0.1 mm per surface. It lives in
+  `print_engineer/fits.py` (the `printer-error` row) and is not settable yet.
+- Real printers vary by about that much again, so a borderline PASS can still print tight.
+- A joint kind and material with no row is a FAIL, not a guess.
+- Slicing defaults to a Bambu Lab A1 with generic PLA; `--printer` changes it. On another printer (a Prusa MK4, say)
+  the published rows apply.
+
+#### Still tight after printing?
+
+The fit values are per-side gaps from the table. If a print still comes out tight, widen that joint's gap in CAD by
+0.05 mm and reprint. There is no per-printer calibration setting yet.
+
+### Nothing slides or falls out
+
+![A pin lifts out of its hole when nothing holds it; with the part above glued on, it stays put](docs/images/hold.gif)
+
+Every part is pushed in six directions, at the last step and with covers removed.
+
+Why: a test piece fell apart in the hand. Its parts were held only by the cover.
+
+### Real slicer supports
+
+![The lid shown in each of its six ways up with its support count; it ends on -z, 0 support blocks, the best way up](docs/images/supports.gif)
+
+Each part is sliced by OrcaSlicer in each of its six ways up, and support blocks are counted.
+
+Why: a bag holder printed with no supports turned to spaghetti. Its closed end was a 46 mm roof over a hollow tube.
+
+Bought parts: a board, servo or plug has a size with a named source, and printed parts leave space for the plug.
+
+### Best way to slice
+
+`print-engineer slice-sweep <folder>` slices each part in up to 4 ways up: the `up` in `print.json`, then each of the
+3 biggest flat faces turned down. Each way up is sliced with no supports, tree supports and normal supports. A row
+without supports must also pass the `printable` rules. The winner has the least support material, then the shortest
+print. The results go to `sweep.md` and `sweep.json`; `print.json` is not changed.
+
+The openscad-box lid, with `print.json` set to `up [0, 0, 1]` (the wrong way):
+
+```
+USE THIS: flat face 1 down (2063.9 mm2), supports none, infill 15%, 4.7 g, 0.25 h
+```
+
+Flat face 1 is the top of the lid, so the lid prints upside down (`up [0, 0, -1]`). `orient` picks the same way up.
+The winner is then sliced again at 15, 25 and 40 % infill. For the lid that gives 4.7 g, 4.9 g and 5.2 g, and
+0.25 h, 0.25 h and 0.26 h. You pick the infill. A winner with supports is only a proposal: approve the support first.
+
+## Ready-made clips, pins and dovetails to add to your design
+
+The parts are Python functions in `print_engineer/parts/`, built with manifold3d. Each `build(params)` returns the
+solids and the `mates.json` and `assembly.json` rows that check them. To export one as STL from any CAD workflow:
+
+```
+.venv/bin/python -c "from print_engineer.parts import catch; [m.export(f'{n}.stl') for n, m in catch.build({})['solids'].items()]"
+```
+
+`cradle`, `dovetail` and `pin` need parameters; their docstrings say which.
+
+| Part | What it does |
+|---|---|
+| `cable_channel` | A U base and a lid whose side walls flex over the base ridges and hook under them. |
+| `catch` | An H clip in a blind socket: pushed in, pulled out by hand. Hand-tested on a Bambu Lab A1. |
+| `cradle` | An open pocket for a bought board, held in by your cover. The plug's space is cut out. |
+| `dovetail` | A sliding dovetail: slot in the base, tongue on the rail. You choose the gap; none is proven yet. |
+| `glue_key` | Pegs and sockets that line up a glued joint, so the part only fits one way round. |
+| `pin` | A length of 1.75 mm filament as a pin, trapped by the parts on both ends. |
+| `pivot` | A print-in-place cone pivot with 12 clicks that holds a pose. |
+
+## Commands
 
 | Command | What it does |
 |---|---|
 | `print-engineer check <folder>` | fit, hold, stack-up and motion |
 | `print-engineer printable <folder>` | slices every part (needs OrcaSlicer) |
 | `print-engineer orient <part.stl>` | ranks six ways up; `--write` saves the best |
+| `print-engineer slice-sweep <folder>` | slices each part several ways up, with and without supports, then at 15, 25 and 40 % infill; writes `sweep.md` |
 | `print-engineer guide <folder>` | writes assembly steps and an animation (needs f3d and ffmpeg) |
 | `print-engineer probe <folder>` | reports meshes, joints and free directions |
 | `print-engineer view <folder>` | writes an animated `view.glb` and prints a viewer link |
 | `print-engineer doctor` | says which tools are installed |
 
 The program is `.venv/bin/print-engineer`. Exit code 0 is a pass, 1 is a failed check, 2 is a setup or input problem.
-
-## What you need to install
-
-You do not need a CAD program from us: use build123d, OpenSCAD, text-to-cad or any tool that exports STL.
-`./install.sh --check` and `print-engineer doctor` print one line per row.
-
-| Tool | Needed? | For | Linux | macOS | Windows | If it is missing |
-|---|---|---|---|---|---|---|
-| Python 3.12 and packages | required | runs everything: trimesh, manifold3d, numpy, scipy, shapely, build123d, networkx, rtree, lxml, listed in `pyproject.toml` | `sudo apt install python3.12 python3.12-venv git`, then `./install.sh` | `brew install python@3.12`, then `./install.sh` | `winget install Python.Python.3.12`, then `./install.sh` in WSL | nothing runs |
-| embreex | required | the wall thickness check | installed by `./install.sh` | installed by `./install.sh` | installed by `./install.sh` | every wall thickness row FAILs |
-| OrcaSlicer | optional | `printable` and `orient` | [releases](https://github.com/SoftFever/OrcaSlicer/releases) | [releases](https://github.com/SoftFever/OrcaSlicer/releases) (paths untested) | [releases](https://github.com/SoftFever/OrcaSlicer/releases) | printable and orient exit 2; check still works |
-| xvfb-run | optional | a hidden screen for slicing and pictures on a server | `sudo apt install xvfb` | not needed | not needed | on a Linux server without a screen, slicing and guide pictures fail |
-| f3d | optional | pictures for the guide | `sudo apt install f3d` | `brew install f3d` | [f3d.app](https://f3d.app) | guide exits 2 |
-| ffmpeg | optional | the guide animation | `sudo apt install ffmpeg` | `brew install ffmpeg` | `winget install Gyan.FFmpeg` | guide exits 2 |
-| OpenSCAD | optional | re-exporting the openscad-box example | `sudo apt install openscad` | `brew install --cask openscad` | [openscad.org](https://openscad.org/downloads.html) | only the openscad-box example cannot be re-exported |
-| cad viewer | optional | the animated viewer: the `cad` program of [text-to-cad](https://github.com/earthtojake/text-to-cad); `view` runs `cad server start` | follow the text-to-cad README | follow the text-to-cad README | follow the text-to-cad README | check prints VIEW skipped; view writes view.glb and exits 2 |
-| remote viewing | optional | opening the viewer link on a phone: see below | [Tailscale](https://tailscale.com/download) | [Tailscale](https://tailscale.com/download) | [Tailscale](https://tailscale.com/download) | the viewer link opens on this machine only |
-| Node.js | tests only | runs the viewer file validator | `sudo apt install nodejs npm` | `brew install node` | `winget install OpenJS.NodeJS` | the viewer file validation tests are skipped |
-| gltf-validator | tests only | validates `view.glb` | `npm i --prefix ~/.cache/gltf-validator gltf-validator` | `npm i --prefix ~/.cache/gltf-validator gltf-validator` | `npm i --prefix ~/.cache/gltf-validator gltf-validator` | the viewer file validation tests are skipped |
-
-### Viewing from your phone
-
-`print-engineer view <folder>` prints a link that opens on the same machine. To open it elsewhere:
-
-1. Run the relay. Use the host and port of the printed link for `--viewer`.
-   `python3 tools/viewer_relay.py --listen 127.0.0.1:3246 --viewer 127.0.0.1:3245`
-2. Share the relay on your private network: `tailscale serve --bg --https=8449 http://127.0.0.1:3246`
-3. Set `VIEWER_PUBLIC_URL=https://<your-machine>.<your-tailnet>.ts.net:8449`.
-
-Security: the viewer normally refuses other host names, and the relay removes that check. After that, the long code in
-the link is the only lock. Keep it on a private network. Do not put it on the open internet.
-
-### Environment variables
-
-| Variable | Default | What it does |
-|---|---|---|
-| `ORCA_SLICER` | `orca-slicer` on PATH, then the macOS app | the OrcaSlicer program (`--orca` sets it) |
-| `ORCA_PROFILES` | `resources/profiles` next to the program | OrcaSlicer printer profiles |
-| `CAD_BIN` | `cad` | the viewer program |
-| `VIEWER_PUBLIC_URL` | unset | replaces the scheme, host and port of the viewer link |
-| `ENG_VIEW` | on | `0` stops `check` from writing `view.glb` and printing a link |
-| `GLTF_VALIDATOR_DIR` | `~/.cache/gltf-validator` | where the validator is installed |
-| `DISPLAY` | set by your desktop | without it on Linux, pictures run under `xvfb-run` |
-| `PE` | `.venv/bin/print-engineer` | the program the example `run.sh` scripts call |
-
-Flatpak OrcaSlicer is not supported.
 
 ## Examples
 
@@ -100,11 +241,23 @@ Red marks the part that fails.
 |---|---|
 | ![drawer, failing](docs/images/drawer-rattle-before.png) | ![drawer, passing](docs/images/drawer-rattle-after.png) |
 
-The click pocket is too long, so the closed drawer has 0.80 mm of play. The limit is 0.40 mm.
+The click pocket is too long, so the closed drawer has 0.79 mm of play. The limit is 0.40 mm.
 
 ```
 == before
-FAIL torso.stl~drawer.stl slide/PLA gap=0.3 tight=0.2 loose=0.797 limits=[0.05, 0.4] (FDM design rules: free sliding fit 0.25-0.3 per side)
+FAIL torso.stl~drawer.stl slide/PLA gap=0.3 tight=0.2 loose=0.791 limits=[0.05, 0.4] (FDM design rules: free sliding fit 0.25-0.3 per side)
+FAIL: 6/7 checks passed, 0/12 hold rows failed, 0/0 chains failed, 0/1 sweep rows failed
+exit 1
+== after
+PASS: 7/7 checks passed, 0/12 hold rows failed, 0/0 chains failed, 0/1 sweep rows failed
+exit 0
+```
+
+<details><summary>Full output</summary>
+
+```
+== before
+FAIL torso.stl~drawer.stl slide/PLA gap=0.3 tight=0.2 loose=0.791 limits=[0.05, 0.4] (FDM design rules: free sliding fit 0.25-0.3 per side)
 PASS torso.stl~foot_r.stl glue/PLA gap=0.0 tight=0.05 loose=0.25 limits=[0.0, 0.3] (design value: glued joins 0.15 per side)
 PASS torso.stl~foot_l.stl glue/PLA gap=0.0 tight=0.05 loose=0.25 limits=[0.0, 0.3] (design value: glued joins 0.15 per side)
 PASS foot_r.stl~lid_r0.stl glue/PLA gap=0.15 tight=0.05 loose=0.25 limits=[0.0, 0.3] (design value: glued joins 0.15 per side)
@@ -115,7 +268,7 @@ PASS sweep drawer.stl worst_at=1.25 depth=0.2 strain=0.18% limit=1.0%
 FAIL: 6/7 checks passed, 0/12 hold rows failed, 0/0 chains failed, 0/1 sweep rows failed
 exit 1
 == after
-PASS torso.stl~drawer.stl slide/PLA gap=0.07 tight=0.147 loose=0.4 limits=[0.05, 0.4] (FDM design rules: free sliding fit 0.25-0.3 per side)
+PASS torso.stl~drawer.stl slide/PLA gap=0.07 tight=0.141 loose=0.4 limits=[0.05, 0.4] (FDM design rules: free sliding fit 0.25-0.3 per side)
 PASS torso.stl~foot_r.stl glue/PLA gap=0.0 tight=0.05 loose=0.25 limits=[0.0, 0.3] (design value: glued joins 0.15 per side)
 PASS torso.stl~foot_l.stl glue/PLA gap=0.0 tight=0.05 loose=0.25 limits=[0.0, 0.3] (design value: glued joins 0.15 per side)
 PASS foot_r.stl~lid_r0.stl glue/PLA gap=0.15 tight=0.05 loose=0.25 limits=[0.0, 0.3] (design value: glued joins 0.15 per side)
@@ -127,6 +280,8 @@ PASS: 7/7 checks passed, 0/12 hold rows failed, 0/0 chains failed, 0/1 sweep row
 exit 0
 ```
 
+</details>
+
 ### A pin with nothing trapping it
 
 | Before | After |
@@ -137,17 +292,32 @@ The pin sits in a blind hole. Without the part glued on top, it falls out.
 
 ```
 == before
-PASS pin.stl~base.stl rotate/PETG-CF gap=0.275 tight=0.176 loose=0.376 limits=[0.05, 0.4] (A1 test strip 2026-12-03: 2.3 hole for a 1.75 filament pin (2.0 seized))
 FAIL hold step=2 pin.stl +z travel=None held_by=[]
 FAIL hold step=covers_off pin.stl +z travel=None held_by=[]
 FAIL: 1/1 checks passed, 2/12 hold rows failed, 0/0 chains failed, 0/0 sweep rows failed
 exit 1
 == after
-PASS pin.stl~base.stl rotate/PETG-CF gap=0.275 tight=0.176 loose=0.376 limits=[0.05, 0.4] (A1 test strip 2026-12-03: 2.3 hole for a 1.75 filament pin (2.0 seized))
+PASS: 2/2 checks passed, 0/13 hold rows failed, 0/0 chains failed, 0/0 sweep rows failed
+exit 0
+```
+
+<details><summary>Full output</summary>
+
+```
+== before
+PASS pin.stl~base.stl rotate/PETG-CF gap=0.275 tight=0.175 loose=0.375 limits=[0.05, 0.4] (A1 test strip 2026-12-03: 2.3 hole for a 1.75 filament pin (2.0 seized))
+FAIL hold step=2 pin.stl +z travel=None held_by=[]
+FAIL hold step=covers_off pin.stl +z travel=None held_by=[]
+FAIL: 1/1 checks passed, 2/12 hold rows failed, 0/0 chains failed, 0/0 sweep rows failed
+exit 1
+== after
+PASS pin.stl~base.stl rotate/PETG-CF gap=0.275 tight=0.175 loose=0.375 limits=[0.05, 0.4] (A1 test strip 2026-12-03: 2.3 hole for a 1.75 filament pin (2.0 seized))
 PASS part.stl~base.stl glue/PLA gap=0.0 tight=0.05 loose=0.25 limits=[0.0, 0.3] (design value: glued joins 0.15 per side)
 PASS: 2/2 checks passed, 0/13 hold rows failed, 0/0 chains failed, 0/0 sweep rows failed
 exit 0
 ```
+
+</details>
 
 ### A sliding-lid box made in OpenSCAD
 
@@ -159,12 +329,24 @@ The broken lid is 0.28 mm too wide on each side. The fixed lid uses the 0.3 mm s
 
 ```
 == before
-FAIL box.stl~lid.stl slide/PLA gap=0.0 tight=-0.08 loose=0.252 limits=[0.05, 0.4] (FDM design rules: free sliding fit 0.25-0.3 per side)
+FAIL box.stl~lid.stl slide/PLA gap=0.0 tight=-0.08 loose=0.25 limits=[0.05, 0.4] (FDM design rules: free sliding fit 0.25-0.3 per side)
+FAIL: 0/1 checks passed, 0/12 hold rows failed, 0/0 chains failed, 0/1 sweep rows failed
+exit 1
+== after
+PASS: 1/1 checks passed, 0/12 hold rows failed, 0/0 chains failed, 0/1 sweep rows failed
+exit 0
+```
+
+<details><summary>Full output, and the slicer checks</summary>
+
+```
+== before
+FAIL box.stl~lid.stl slide/PLA gap=0.0 tight=-0.08 loose=0.25 limits=[0.05, 0.4] (FDM design rules: free sliding fit 0.25-0.3 per side)
 PASS sweep lid.stl worst_at=None depth=None strain=None% limit=None%
 FAIL: 0/1 checks passed, 0/12 hold rows failed, 0/0 chains failed, 0/1 sweep rows failed
 exit 1
 == after
-PASS box.stl~lid.stl slide/PLA gap=0.198 tight=0.192 loose=0.394 limits=[0.05, 0.4] (FDM design rules: free sliding fit 0.25-0.3 per side)
+PASS box.stl~lid.stl slide/PLA gap=0.198 tight=0.19 loose=0.39 limits=[0.05, 0.4] (FDM design rules: free sliding fit 0.25-0.3 per side)
 PASS sweep lid.stl worst_at=None depth=None strain=None% limit=None%
 PASS: 1/1 checks passed, 0/12 hold rows failed, 0/0 chains failed, 0/1 sweep rows failed
 exit 0
@@ -201,8 +383,89 @@ up  result  support_blocks  bed_contact_mm2  height_mm
 print.json: {"lid.stl": {"up": [0, 0, -1]}}
 ```
 
+</details>
+
 `--printer "Prusa MK4"` (a name from OrcaSlicer's catalog) or `--printer my-project.3mf` slices for your printer.
 Without it the slice is for a Bambu Lab A1 with generic PLA.
+
+## Install
+
+### Minimum
+
+```
+python3 --version          # needs 3.12 or newer
+git clone https://github.com/SignalEngine/print-engineer
+cd print-engineer
+./install.sh               # or PYTHON=python3.12 ./install.sh
+```
+
+To use it on your own design with Claude: [Claude Code](https://docs.claude.com/en/docs/claude-code/setup), installed
+and logged in. Not needed for the examples or the by-hand path.
+
+Python 3.12 or newer and git, then `./install.sh`. It makes `.venv`, installs the checks into it, and links the Claude
+Code skill into `~/.claude/skills/`. It also installs embreex: a fast ray library for the wall-thickness check,
+installed by `./install.sh`.
+
+### Recommended: OrcaSlicer
+
+Without OrcaSlicer you do not get: the support check, the wall-thickness check, the best way up and the best way to
+slice (`printable`, `orient` and `slice-sweep`). `check` still works.
+
+Get it from the [OrcaSlicer releases](https://github.com/SoftFever/OrcaSlicer/releases). print-engineer finds
+`orca-slicer` on your PATH, else the macOS app in `/Applications`. Otherwise (a Linux AppImage, say)
+`export ORCA_SLICER=/path/to/orca-slicer`. `print-engineer doctor` confirms it.
+
+### Extras
+
+- f3d and ffmpeg: the pictures and the animation of the assembly guide.
+- The cad viewer from [text-to-cad](https://github.com/earthtojake/text-to-cad#-quickstart): optional; the checks do
+  not need it. It opens in your browser; for a phone see
+  [Running on a server with no screen](#running-on-a-server-with-no-screen).
+- OpenSCAD: only to re-export the openscad-box example.
+
+`./install.sh --check` and `print-engineer doctor` print one line per row.
+
+<details><summary>Every tool, with the command for each system</summary>
+
+| Tool | Needed? | For | Linux | macOS | Windows | If it is missing |
+|---|---|---|---|---|---|---|
+| Python 3.12 and packages | required | runs everything: trimesh, manifold3d, numpy, scipy, shapely, build123d, networkx, rtree, lxml, listed in `pyproject.toml`; Pillow (PIL, only for docs/make_images.py) | `sudo apt install python3.12 python3.12-venv git`, then `./install.sh` | `brew install python@3.12`, then `./install.sh` | `winget install Python.Python.3.12`, then `./install.sh` in WSL | nothing runs |
+| Claude Code | optional | using it on your own design with Claude | [setup](https://docs.claude.com/en/docs/claude-code/setup) | [setup](https://docs.claude.com/en/docs/claude-code/setup) | [setup](https://docs.claude.com/en/docs/claude-code/setup) | the examples and the by-hand commands still work |
+| embreex | required | the wall thickness check | installed by `./install.sh` | installed by `./install.sh` | installed by `./install.sh` | every wall thickness row FAILs |
+| OrcaSlicer | optional | `printable`, `orient` and `slice-sweep` | [releases](https://github.com/SoftFever/OrcaSlicer/releases) | [releases](https://github.com/SoftFever/OrcaSlicer/releases) (paths untested) | [releases](https://github.com/SoftFever/OrcaSlicer/releases) | slice-sweep, printable and orient exit 2; check still works |
+| xvfb-run | optional | a hidden screen for slicing and pictures on a server | `sudo apt install xvfb` | not needed | not needed | on a Linux server without a screen, slicing and guide pictures fail |
+| f3d | optional | pictures for the guide | `sudo apt install f3d` | `brew install f3d` | [f3d.app](https://f3d.app) | guide exits 2 |
+| ffmpeg | optional | the guide animation | `sudo apt install ffmpeg` | `brew install ffmpeg` | `winget install Gyan.FFmpeg` | guide exits 2 |
+| OpenSCAD | optional | re-exporting the openscad-box example | `sudo apt install openscad` | `brew install --cask openscad` | [openscad.org](https://openscad.org/downloads.html) | only the openscad-box example cannot be re-exported |
+| cad viewer | optional | the animated viewer: the `cad` program of [text-to-cad](https://github.com/earthtojake/text-to-cad); `view` runs `cad server start` | follow the text-to-cad README | follow the text-to-cad README | follow the text-to-cad README | check prints VIEW skipped; view writes view.glb and exits 2 |
+| remote viewing | optional | opening the viewer link on a phone | see [Running on a server with no screen](#running-on-a-server-with-no-screen) | see [Running on a server with no screen](#running-on-a-server-with-no-screen) | see [Running on a server with no screen](#running-on-a-server-with-no-screen) | the viewer link opens on this machine only |
+
+</details>
+
+### For contributors
+
+The tests also validate the viewer file:
+
+| Tool | Needed? | For | Linux | macOS | Windows | If it is missing |
+|---|---|---|---|---|---|---|
+| Node.js | tests only | runs the viewer file validator | `sudo apt install nodejs npm` | `brew install node` | `winget install OpenJS.NodeJS` | the viewer file validation tests are skipped |
+| gltf-validator | tests only | validates `view.glb` | `npm i --prefix ~/.cache/gltf-validator gltf-validator` | `npm i --prefix ~/.cache/gltf-validator gltf-validator` | `npm i --prefix ~/.cache/gltf-validator gltf-validator` | the viewer file validation tests are skipped |
+
+### Environment variables
+
+| Variable | Default | What it does |
+|---|---|---|
+| `ORCA_SLICER` | `orca-slicer` on PATH, then the macOS app | the OrcaSlicer program (`--orca` sets it) |
+| `ORCA_PROFILES` | `resources/profiles` next to the program | OrcaSlicer printer profiles |
+| `CAD_BIN` | `cad` | the viewer program |
+| `VIEWER_PUBLIC_URL` | unset | replaces the scheme, host and port of the viewer link |
+| `ENG_VIEW` | on | `0` stops `check` from writing `view.glb` and printing a link |
+| `GLTF_VALIDATOR_DIR` | `~/.cache/gltf-validator` | where the validator is installed |
+| `DISPLAY` | set by your desktop | without it on Linux, pictures run under `xvfb-run` |
+| `PE` | `.venv/bin/print-engineer` | the program the example `run.sh` scripts call |
+| `PYTHON` | `python3` | the Python `install.sh` checks and makes `.venv` with |
+
+Flatpak OrcaSlicer is not supported.
 
 ## Assembly guide
 
@@ -256,10 +519,23 @@ A bought part is placed like this:
 
 `clip`, `insert`, `glue` or `screw`. One joint may differ: add `"join"` and `"why"` to its row in `mates.json`.
 
-## Works after any CAD tool
+## Running on a server with no screen
 
-The checks read STL files, so the CAD tool does not matter: OpenSCAD, build123d, text-to-cad, or an STL export from
-Fusion. Export each part in the assembled position.
+On a Linux server without a screen, slicing and guide pictures run under `xvfb-run` (`sudo apt install xvfb`).
+print-engineer uses it by itself when `DISPLAY` is not set.
+
+### Viewing from your phone
+
+`print-engineer view <folder>` prints a link that opens on the same machine. To open it elsewhere:
+
+1. Run the relay. Use the host and port of the printed link for `--viewer`.
+   `python3 tools/viewer_relay.py --listen 127.0.0.1:3246 --viewer 127.0.0.1:3245`
+2. Share the relay on your private network with [Tailscale](https://tailscale.com/download):
+   `tailscale serve --bg --https=8449 http://127.0.0.1:3246`
+3. Set `VIEWER_PUBLIC_URL=https://<your-machine>.<your-tailnet>.ts.net:8449`.
+
+Security: the viewer normally refuses other host names, and the relay removes that check. After that, the long code in
+the link is the only lock. Keep it on a private network. Do not put it on the open internet.
 
 ## Known limits
 
@@ -271,7 +547,19 @@ Fusion. Export each part in the assembled position.
 - Strength is only checked as bending strain of clips and flexing tabs.
 - The bought-part list holds seven parts, and only one has a plug keep-out.
 - Slicer results can change with the OrcaSlicer version.
+- `slice-sweep` rounds support material to 0.5 g before it ranks rows, so a row with 0.2 g of support can tie a row
+  with none and win on time.
+- `slice-sweep` slices some things twice (the winner's own infill, and a no-support slice for each supports row).
+  That adds about 30 to 50 % to its run time.
+- `slice-sweep` is tested on Linux only; on macOS it is untested.
+- `slice-sweep` runs several slices at once. On machines with 64 or more cores a slice can rarely fail to get a
+  virtual display, and that row FAILs. Re-run.
 - Linux is tested. The macOS OrcaSlicer paths are written but untested. Windows is untested.
+- The printer error (0.1 mm per surface) is not settable yet: it lives in `print_engineer/fits.py`.
+- There is no per-printer calibration setting yet.
+- Fit rows today: PLA (glue, slide, rotate, pivot-hold, print-in-place) and PETG-CF rotate. Of these, PLA pivot-hold,
+  PLA print-in-place and PETG-CF rotate are measured; the others are from published guides. Other materials need a
+  test piece first.
 
 ## Licence
 
@@ -280,4 +568,7 @@ non-commercial purpose. You may not use it to make money. The licence file is wh
 
 ## Credits
 
-To be filled in before release.
+Built on [OrcaSlicer](https://github.com/SoftFever/OrcaSlicer), [trimesh](https://github.com/mikedh/trimesh),
+[manifold3d](https://github.com/elalish/manifold), [build123d](https://github.com/gumyr/build123d),
+[f3d](https://f3d.app), [ffmpeg](https://ffmpeg.org) and the [text-to-cad](https://github.com/earthtojake/text-to-cad)
+viewer.

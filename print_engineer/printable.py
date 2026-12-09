@@ -4,7 +4,7 @@
 Every printed part (not "bought:") named in mates.json or assembly.json needs an entry. Each part is turned so `up` is
 +z and sliced with tree supports: 0 support blocks passes. A part with blocks that is not listed in supports is sliced
 again with supports that skip bridges, and passes only if that gives 0 blocks, every unsupported region is a measurable two-end bridge and
-every span is at most BRIDGE_MAX_MM. Spans are measured only for such parts. Too little bed contact also FAILS.
+every span is at most BRIDGE_MAX_MM. Spans are measured only when that second slice gives 0 blocks. Too little bed contact also FAILS.
 Min wall: WALL_SAMPLES surface points each cast a ray inward; a reading counts only when the face it hits is within
 OPPOSITE_DEG of opposite to the start face. WALL_THIN_COUNT or more counted readings under MIN_WALL_MM FAIL.
 Known limits: knife edges and wedges are NOT judged (their two faces are not opposite); a wall too small to catch
@@ -104,14 +104,14 @@ def check_part(path, entry, listed, profile=()):
             if judge:
                 free = _slice(deadline, stl, why, "--bridges-free", *profile)
                 judge = len(why) == faults
-            if judge:       # spans only here: a part that passes on the tree slice never meets this code (review P3)
+            if judge and free != 0:     # no spans: a badly turned large part needs about 12 GB to measure them
+                why.append(f"needs supports ({blocks} tree / {free} bridges-free blocks)")
+            elif judge:     # spans only here: a part that passes on the tree slice never meets this code (review P3)
                 found = bridges.spans(trimesh.load(stl, force="mesh"))
                 measured = [s for s in found if s is not None]
                 span = round(float(max(measured)), 2) if measured else None
                 unread = len(found) - len(measured)
-                if free != 0:
-                    why.append(f"needs supports ({blocks} tree / {free} bridges-free blocks)")
-                elif not found:
+                if not found:
                     why.append("supports only under bridges but no bridge span measured (fail closed)")
                 elif unread:
                     why.append(f"{unread} of {len(found)} unsupported regions are not a measurable two-end bridge "

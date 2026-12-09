@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "docs"))
 import make_images  # noqa: E402
 
-NAMES = ["hero.png"] + [f"{e}-{d}.png" for e in make_images.EXAMPLES for d in ("before", "after")]
+NAMES = [f"{e}-{d}.png" for e in make_images.EXAMPLES for d in ("before", "after")]
 
 
 @pytest.mark.parametrize("name", NAMES)
@@ -31,3 +31,41 @@ def test_only_the_broken_design_has_a_red_part(example):
 @pytest.mark.parametrize("path", sorted(str(p.relative_to(ROOT)) for p in (ROOT / "examples").glob("*/expected*.txt")))
 def test_readme_shows_the_captured_output(path):
     assert (ROOT / path).read_text(encoding="utf-8").rstrip("\n") in (ROOT / "README.md").read_text(encoding="utf-8")
+
+
+def gif_problems(path):
+    """What breaks the README GIF limits: <= 2 MB, <= 720 px wide, <= 8 s, loops forever."""
+    from PIL import Image
+    out = []
+    if path.stat().st_size > make_images.MAX_BYTES:
+        out.append(f"{path.stat().st_size} bytes")
+    with Image.open(path) as gif:
+        if gif.width > 720:
+            out.append(f"{gif.width} px wide")
+        if gif.info.get("loop") != 0:
+            out.append("does not loop forever")
+        duration = 0
+        for i in range(gif.n_frames):
+            gif.seek(i)
+            duration += gif.info["duration"]
+    if duration > 8000:
+        out.append(f"{duration} ms long")
+    return out
+
+
+@pytest.mark.parametrize("name", make_images.GIFS)
+def test_gif_limits_and_link(name):
+    path = ROOT / "docs" / "images" / name
+    assert gif_problems(path) == []
+    assert f"docs/images/{name}" in (ROOT / "README.md").read_text(encoding="utf-8")
+
+
+def test_a_gif_over_the_limits_is_found(tmp_path):
+    from PIL import Image
+    frames = [Image.effect_noise((800, 600), 100 + i).convert("P") for i in range(100)]
+    big = tmp_path / "big.gif"
+    frames[0].save(big, save_all=True, append_images=frames[1:], duration=100, loop=1)
+    problems = gif_problems(big)
+    assert big.stat().st_size > 3_000_000
+    assert any("bytes" in p for p in problems) and any("px wide" in p for p in problems)
+    assert any("loop" in p for p in problems) and any("ms long" in p for p in problems)

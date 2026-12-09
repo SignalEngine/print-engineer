@@ -11,4 +11,7 @@ instead of fixed; `--printer`, `orient`, `guide` and the join style note are new
 `hold.py` also accepts `tools`, `consumables` and `note` on an assembly step; only `guide` reads them.
 
 No limit or gap was changed. `tests/test_limits.py` compares every number in the judging modules with
-`tests/upstream_limits.json`, a snapshot of that commit.
+`tests/upstream_limits.json`, a snapshot of the upstream judging modules.
+
+Later port: the slicer sweep of upstream PR #73 (merge `4d5d970`): `slice_sweep.py`, slice_gate `--infill` and the
+support grams line, the printable no-spans-while-blocks fix and slop `CONTACT_MM3`. The snapshot is now of `4d5d970`.

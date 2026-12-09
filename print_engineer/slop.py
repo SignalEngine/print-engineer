@@ -9,6 +9,7 @@ from print_engineer import fits
 SEARCH_MM = 3.0         # parts further apart than this read as 3.0, which is over every loose limit
 STEP_MM = 0.25          # step of the first-contact search
 OVERLAP_MM3 = 1e-3      # below this an intersection is touching faces
+CONTACT_MM3 = 1e-6      # contact in the play search: at OVERLAP_MM3 a round part sank 0.001-0.002 mm first, so play read long
 
 
 def manifold(mesh):
@@ -56,7 +57,7 @@ def first_contact(hits, dmax, iters):
 
 def travel(a, b, direction, steps=14):
     """How far a moves along direction before it overlaps b; None when it is still free at SEARCH_MM."""
-    hits = lambda t: (a.translate(tuple(t * c for c in direction)) ^ b).volume() > OVERLAP_MM3
+    hits = lambda t: (a.translate(tuple(t * c for c in direction)) ^ b).volume() > CONTACT_MM3
     return first_contact(hits, SEARCH_MM, steps)
 
 

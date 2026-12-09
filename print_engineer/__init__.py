@@ -1,2 +1,2 @@
 """print-engineer: checks that a 3D-printed assembly fits, holds, moves and prints."""
-__version__ = "0.1.0"
+__version__ = "0.2.0"

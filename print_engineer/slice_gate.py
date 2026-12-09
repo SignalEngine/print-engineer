@@ -160,6 +160,7 @@ def main():
                      help="enable supports for this slice (default none)")
     ap.add_argument("--bridges-free", action="store_true",
                     help="with --supports: normal(auto) supports that skip bridges, so only overhangs get them")
+    ap.add_argument("--infill", type=int, default=None, help="sparse infill percent (default: the process profile's)")
     a = ap.parse_args()
 
     problem = orca.problem(ORCA_BIN, PROFILES_ROOT)
@@ -204,9 +205,16 @@ def main():
                 sys.exit(1)
         machine, process, filament = flatten_for_cli(machine, process, filament, outdir)
 
+        import json
+        if a.infill is not None:   # into `process` itself, so the no-support re-slice below gets it too
+            with open(process) as f:
+                merged = json.load(f)
+            merged["sparse_infill_density"] = f"{a.infill}%"
+            with open(process, "w") as f:
+                json.dump(merged, f)
+
         settings = f"{machine};{process}"
         if a.supports != "none":
-            import json
             merged = json.load(open(process))
             merged["enable_support"] = "1"
             merged["support_type"] = f"{a.supports}(auto)"
@@ -272,6 +280,7 @@ def main():
         else:
             grams = None
 
+        support_grams = 0.0 if support_blocks == 0 else None
         if a.supports != "none" and support_blocks > 0 and grams is not None:
             # Best-effort: re-slice with supports off to report the filament delta — only when the
             # slicer actually emitted support material (one slice, not two, when it needed none).
@@ -304,8 +313,11 @@ def main():
                         base_grams = None
                     if base_grams is not None:
                         print(f"filament delta vs no supports: {grams - base_grams:+.1f}g")
+                        support_grams = max(0.0, grams - base_grams)
             except Exception:
-                pass  # delta is informational only
+                pass  # reported as "support grams: unknown" below
+        if a.supports != "none":
+            print("support grams: " + ("unknown" if support_grams is None else f"{support_grams:.1f}"))
 
         fails = []
         if hours is not None:
