@@ -1,0 +1,14 @@
+# Upstream
+
+print-engineer is a copy of the engineering checks of the model-forge skill, from the author's 3d-printing repository at
+commit `be508f5`. The upstream copy stays the source of truth. There is no sync tool.
+
+Copied: every module of model-forge `scripts/eng/` and `scripts/eng/parts/`, plus `slice_gate.py`,
+`printer_catalog.py`, `printer_settings.py`, and the tests that need only shipped files.
+
+Changed in the copy: it is a package with one command line; no message is sent anywhere; OrcaSlicer is searched for
+instead of fixed; `--printer`, `orient`, `guide` and the join style note are new; a missing input or tool exits 2.
+`hold.py` also accepts `tools`, `consumables` and `note` on an assembly step; only `guide` reads them.
+
+No limit or gap was changed. `tests/test_limits.py` compares every number in the judging modules with
+`tests/upstream_limits.json`, a snapshot of that commit.

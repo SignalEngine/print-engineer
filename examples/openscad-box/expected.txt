@@ -1,0 +1,10 @@
+== before
+FAIL box.stl~lid.stl slide/PLA gap=0.0 tight=-0.08 loose=0.252 limits=[0.05, 0.4] (FDM design rules: free sliding fit 0.25-0.3 per side)
+PASS sweep lid.stl worst_at=None depth=None strain=None% limit=None%
+FAIL: 0/1 checks passed, 0/12 hold rows failed, 0/0 chains failed, 0/1 sweep rows failed
+exit 1
+== after
+PASS box.stl~lid.stl slide/PLA gap=0.198 tight=0.192 loose=0.394 limits=[0.05, 0.4] (FDM design rules: free sliding fit 0.25-0.3 per side)
+PASS sweep lid.stl worst_at=None depth=None strain=None% limit=None%
+PASS: 1/1 checks passed, 0/12 hold rows failed, 0/0 chains failed, 0/1 sweep rows failed
+exit 0

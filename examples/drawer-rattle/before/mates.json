@@ -1,0 +1,44 @@
+[
+ {
+  "a": "torso.stl",
+  "b": "drawer.stl",
+  "kind": "slide",
+  "material": "PLA"
+ },
+ {
+  "a": "torso.stl",
+  "b": "foot_r.stl",
+  "kind": "glue",
+  "material": "PLA"
+ },
+ {
+  "a": "torso.stl",
+  "b": "foot_l.stl",
+  "kind": "glue",
+  "material": "PLA"
+ },
+ {
+  "a": "foot_r.stl",
+  "b": "lid_r0.stl",
+  "kind": "glue",
+  "material": "PLA"
+ },
+ {
+  "a": "foot_r.stl",
+  "b": "lid_r1.stl",
+  "kind": "glue",
+  "material": "PLA"
+ },
+ {
+  "a": "foot_l.stl",
+  "b": "lid_l0.stl",
+  "kind": "glue",
+  "material": "PLA"
+ },
+ {
+  "a": "foot_l.stl",
+  "b": "lid_l1.stl",
+  "kind": "glue",
+  "material": "PLA"
+ }
+]

@@ -1,0 +1,9 @@
+printer: Bambu Lab A1 0.4 nozzle / 0.20mm Standard @BBL A1 / Generic PLA @BBL A1
+up  result  support_blocks  bed_contact_mm2  height_mm
+-z  PASS    0               2064             3.4
++y  PASS    0               87               56.7
++z  FAIL    4               24               3.4  bed contact 24 mm2 < 25 (default, revised after real prints); needs supports (4 tree / 4 bridges-free blocks)
+-y  FAIL    28              87               56.7  needs supports (28 tree / 21 bridges-free blocks)
++x  FAIL    70              136              36.4  needs supports (70 tree / 51 bridges-free blocks)
+-x  FAIL    70              136              36.4  needs supports (70 tree / 51 bridges-free blocks)
+print.json: {"lid.stl": {"up": [0, 0, -1]}}

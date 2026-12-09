@@ -1,0 +1,17 @@
+name: tests
+on: [push, pull_request]
+jobs:
+  tests:
+    # no OrcaSlicer here: the slicer tests skip, and the last lines say how many and why
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: pip install -e ".[test]"
+      - run: npm i --prefix ~/.cache/gltf-validator gltf-validator
+      - run: python -m pytest -q -rs

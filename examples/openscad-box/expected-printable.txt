@@ -1,0 +1,6 @@
+printer: Bambu Lab A1 0.4 nozzle / 0.20mm Standard @BBL A1 / Generic PLA @BBL A1
+PASS box.stl support_blocks=0 bed_contact=2400 mm2
+PASS lid.stl support_blocks=0 bed_contact=2064 mm2
+PASS wall box.stl thin=0 min=1.5 at [20.0, -4.35, 20.27] counted=19104 no_hit=0
+PASS wall lid.stl thin=0 min=2.4 at [-17.52, -2.8, 19.1] counted=20000 no_hit=0
+PASS: 2/2 parts printable

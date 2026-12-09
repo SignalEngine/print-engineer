@@ -1,0 +1,5 @@
+{
+ "steps": [{"add": ["box.stl"], "down": "-z"}, {"add": ["lid.stl"]}],
+ "fixed": ["box.stl"],
+ "motion": {"lid.stl": {"axis": "y", "travel": 45, "sign": -1}}
+}

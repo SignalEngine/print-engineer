@@ -1,0 +1,11 @@
+{
+  "name": "print-engineer",
+  "owner": { "name": "print-engineer" },
+  "plugins": [
+    {
+      "name": "print-engineer",
+      "source": "./",
+      "description": "Checks that a 3D-printed assembly fits, holds, moves and prints, before you print it."
+    }
+  ]
+}

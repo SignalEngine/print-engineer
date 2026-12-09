@@ -1,0 +1,17 @@
+{
+ "parts": {
+  "joyit-zy12pdn": {"size": [31.5, 15, 14], "source": "datasheet", "ref": "https://joy-it.net/files/files/Produkte/COM-ZY12PDN-ST/COM-ZY12PDN-ST_Datenblatt_2021-11-10.pdf", "notes": "Joy-IT COM-ZY12PDN-ST USB-C PD trigger; USB-C on a short end, opposite the screw terminal"},
+  "fe-urt2": {"size": [55.8, 39, 11.5], "source": "datasheet", "ref": "https://cdn.shopify.com/s/files/1/0673/6848/5000/files/FEETECH-FE-URT2-C001-Drawing.pdf?v=1776312603", "notes": "Feetech FE-URT-2; width 39 from the official drawing (a retailer says 36.6: the larger is used); height 11.5 from the retailer; USB-C on a long edge"},
+  "sg90": {"size": [23, 12.2, 29], "source": "datasheet", "ref": "https://towerpro.com.tw/product/sg90-analog/", "notes": "TowerPro SG90 analog body; horn, ears and lead not included"},
+  "sts3215": {"size": [45.4, 24.8, 39.6], "source": "step", "ref": "https://raw.githubusercontent.com/TheRobotStudio/SO-ARM100/main/STEP/SO100/STS3215_03a.step", "notes": "Full envelope incl. bottom boss and output spline (datasheet 45.2x24.7x35 = case + boss only). Output shaft on the long centreline, 10.2 from the nearer end; 25T spline OD 5.9; horn height not published"},
+  "xiao-esp32s3": {"size": [22.48, 17.78, 4.46], "source": "step", "ref": "https://files.seeedstudio.com/wiki/SeeedStudio-XIAO-ESP32S3/res/seeed-studio-xiao-esp32s3-3d_model.zip", "notes": "Board 20.95 x 17.8 (22.48 - 1.53); USB-C sticks out 1.53 past the board edge, centred on a 17.8 side; no headers in the model; +Z is the component side", "keepout": [{"name": "usb-c-plug", "size": [31.5, 12.4, 6.6], "offset": [26.99, -0.01, 0.13], "source": "step", "ref": "socket position: https://files.seeedstudio.com/wiki/SeeedStudio-XIAO-ESP32S3/res/seeed-studio-xiao-esp32s3-3d_model.zip ; plug size: https://www.sameskydevices.com/product/resource/cbl-uc-uc-1.pdf p.2"}]},
+  "respeaker-lite": {"size": [83.6, 34.0, 10.94], "source": "step", "ref": "https://files.seeedstudio.com/wiki/respeakerv3/ReSpeakerLitev1.1.step", "notes": "Board 82.0 x 34.0 x 1.51; 6.84 above the board (speaker connector), 2.59 below; wiki 35 x 86 is rounded"},
+  "usb-c-plug": {"size": [31.5, 12.4, 6.6], "source": "datasheet", "ref": "https://www.sameskydevices.com/product/resource/cbl-uc-uc-1.pdf", "notes": "p.2, overmold 31 +/-0.5 x 12.2 +/-0.2 x 6.4 +/-0.2, max values used; also CBL-UA-UC-1 (same C end); straight plug only; cable OD 5.2; no bend radius published"}
+ },
+ "caliper": {
+  "waveshare-ups-3s": {"measure": "board height over the tallest part (board is 60 x 93)", "why": "Waveshare publishes no height (https://www.waveshare.com/wiki/UPS_Module_3S)"},
+  "holder-3x18650": {"measure": "holder length, width, height with cells in", "why": "only a retailer size (~77 x 62 x 20); pick a holder with a datasheet"},
+  "fe-urt2": {"measure": "USB-C socket position", "why": "no official drawing or STEP (searched 2026-12-07)"},
+  "joyit-zy12pdn": {"measure": "USB-C socket position", "why": "no official drawing or STEP (searched 2026-12-07)"}
+ }
+}
