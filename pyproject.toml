@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "print-engineer"
-version = "0.2.0"
+version = "0.3.0"
 description = "Checks that a 3D-printed assembly fits, holds, moves and prints, before you print it."
 readme = "README.md"
 requires-python = ">=3.12"
@@ -24,6 +24,7 @@ dependencies = [
 
 [project.optional-dependencies]
 test = ["pytest>=9.1.1", "pillow"]
+solidcraft = ["solidcraft==0.59.0"]
 
 [project.scripts]
 print-engineer = "print_engineer.cli:main"

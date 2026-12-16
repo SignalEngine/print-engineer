@@ -3,7 +3,6 @@
 Writes <folder>/probe.md and probe.json: each mesh, each declared mate and its fit row, each bought part and where its
 size comes from, the parts that must be measured first, and the directions each part can still move (hold.py).
 It reports and does not judge: exit 0 always."""
-import glob
 import json
 import os
 import sys
@@ -11,9 +10,9 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import trimesh  # noqa: E402
 
-from print_engineer import bought, check, fits  # noqa: E402
+from print_engineer import hold, bought, check, fits  # noqa: E402
 
-MESHES = ("*.stl", "*.3mf", "*.obj")
+MESHES = (".stl", ".3mf", ".obj")
 
 
 def _json(folder, name, problems):
@@ -65,22 +64,30 @@ def _free(folder, assembly):
         for part in r["part"].split(" | ") if stages else ():     # a "fixed" row names both bodies
             moves = out.setdefault(part, {"assembled": [], "covers_off": []})
             for s in stages:
-                if r["status"] == "FAIL" and r["direction"] not in moves[s]:
-                    moves[s].append(r["direction"])
+                reason = r.get("why")
+                if reason == hold.REMOVAL_INCONCLUSIVE:
+                    direction = "removal path unverified"
+                elif ((r["status"] == "FAIL" and reason != "removable part cannot come out")
+                      or (r["status"] == "NOTE" and reason == "removable by design")):
+                    direction = r["direction"]
+                else:
+                    continue
+                if direction not in moves[s]:
+                    moves[s].append(direction)
     for moves in out.values():
         for found in moves.values():      # free directions first, then the failure word
-            found.sort(key=lambda d: d in ("chain", "fixed", "keep-out"))
+            found.sort(key=lambda d: d in ("chain", "fixed", "keep-out", "removal path unverified"))
     return out
 
 
 def probe(folder):
     problems = []
     try:
-        registry = bought.load()
+        registry = bought.load(folder)
     except (OSError, ValueError) as e:
         problems.append(f"bought-parts.json could not be read: {e}")
         registry = {"parts": {}, "caliper": {}}
-    files = sorted(p for pattern in MESHES for p in glob.glob(os.path.join(glob.escape(folder), pattern)))
+    files = [os.path.join(folder, n) for n in hold.models(folder, MESHES)]
     out = {"meshes": {os.path.basename(p): _mesh(p) for p in files}, "mates": [], "missing": [], "bought": {},
            "caliper": {n: c["measure"] for n, c in registry["caliper"].items()}, "free": {}, "problems": problems}
     mates = _json(folder, "mates.json", problems)

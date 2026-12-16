@@ -96,7 +96,7 @@ def flatten_profile(path, outdir):
     Orca's CLI loads a profile file as-is, so without this every inherited value (bed size, skirt, brim, temperatures)
     silently falls back to a default."""
     import json
-    out = os.path.join(outdir, "flat-" + os.path.basename(path))
+    out = os.path.join(tempfile.mkdtemp(dir=outdir), "flat-" + os.path.basename(path))   # two profiles can share a file name
     with open(out, "w") as f:
         json.dump(resolve_profile(path), f)
     return out
@@ -265,6 +265,10 @@ def main():
         # generated supports (e.g. geometry didn't need them despite the flag).
         support_blocks = len(re.findall(r"^;\s*(?:FEATURE:\s*Support|TYPE:Support)", gcode, re.MULTILINE))
         print(f"support feature blocks: {support_blocks}")
+        if a.supports != "none" and a.bridges_free and support_blocks > 0:     # where they are (support_spots.py)
+            from print_engineer import support_spots
+            for spot_line in support_spots.slice_lines(gcode_path, os.path.join(outdir, "sliced.3mf")):
+                print(spot_line)
 
         hours = parse_hours(time_str) if time_m else None
         if hours == 0:

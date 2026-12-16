@@ -1,0 +1,9 @@
+{
+ "join": "glue",
+ "around": [
+  {
+   "what": "phone 160x76x9 mm in case",
+   "size_from": "user: 160 x 76 x 9 mm"
+  }
+ ]
+}

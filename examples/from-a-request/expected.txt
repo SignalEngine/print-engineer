@@ -1,0 +1,6 @@
+PASS pin.stl~box.stl rotate/PLA gap=0.3 tight=0.2 loose=0.4 limits=[0.05, 0.45] (FDM mechanism rules: printed shaft in hole 0.25-0.3 per side)
+PASS pin.stl~lid.stl rotate/PLA gap=0.3 tight=0.2 loose=0.4 limits=[0.05, 0.45] (FDM mechanism rules: printed shaft in hole 0.25-0.3 per side)
+PASS box.stl~lid.stl rotate/PLA gap=0.3 tight=0.2 loose=0.4 limits=[0.05, 0.45] (FDM mechanism rules: printed shaft in hole 0.25-0.3 per side)
+PASS plug.stl~box.stl glue/PLA gap=0.0 tight=0.05 loose=0.25 limits=[0.0, 0.3] (design value: glued joins 0.15 per side)
+PASS: 4/4 checks passed, 0/27 hold rows failed, 0/4 entry rows failed, 0/0 chains failed, 0/0 sweep rows failed
+exit 0

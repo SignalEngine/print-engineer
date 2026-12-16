@@ -1,5 +1,6 @@
 """Joint library. Each module: build(params) -> {"solids": {name: mesh}, "cutter": mesh, "mates": [mates.json rows],
-"assembly": [assembly.json steps], "fixed": [ids], "glued": [[a, b]]}. The last four go straight into mates.json and
+"assembly": [assembly.json steps], "fixed": [ids], "glued": [[a, b]]}; a cut part adds "stock": {name: {"diameter": mm}}.
+The last four go straight into mates.json and
 assembly.json, so check.py tests the joint as it stands. Gaps come from fits.gap(), or from a required parameter where
 no gap is proven yet."""
 import trimesh

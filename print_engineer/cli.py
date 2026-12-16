@@ -26,16 +26,32 @@ def _parser():
         c.add_argument("--orca", help="path to the OrcaSlicer program")
     slicing[1].add_argument("--write", action="store_true", help="save the winner in the folder's print.json")
     slicing[2].add_argument("--part", help="sweep only this part; the others in sweep.json are kept")
+    export = command("export", "export editable OrcaSlicer project plates")
+    export.add_argument("--printer", help='a project .3mf, or a printer name such as "Prusa MK4"')
+    export.add_argument("--orca", help="path to the OrcaSlicer program")
+    finish = command("finish", "run every post-drawing check and output")
+    finish.add_argument("--printer", help='a project .3mf, or a printer name such as "Prusa MK4"')
+    finish.add_argument("--orca", help="path to the OrcaSlicer program")
     command("probe", "report what is in a folder; judges nothing")
     command("guide", "write assembly instructions and an animation")
+    command("look", "write look.png: the assembly and each part from several sides, to open and read")
     command("view", "write view.glb and print a viewer link")
     command("doctor", "which tools are installed", None)
+    add = command("bought", "manage measured bought parts", None).add_subparsers(dest="bought_command", required=True)
+    add_part = add.add_parser("add", help="add a sourced part to your user registry")
+    add_part.add_argument("name")
+    add_part.add_argument("--size", nargs=3, type=float, required=True, metavar=("X", "Y", "Z"))
+    add_part.add_argument("--source", choices=("datasheet", "step", "caliper"), required=True)
+    add_part.add_argument("--ref", required=True)
+    add_part.add_argument("--keepout", nargs=7, action="append", default=[], metavar=("NAME", "X", "Y", "Z", "OX", "OY", "OZ"),
+                          help="room no printed part may fill: size X Y Z, offset OX OY OZ from the part centre (repeatable)")
+    add_part.add_argument("--folder", help="write to DIR/bought-parts.json, kept with the design, instead of your user registry")
     return p
 
 
 def main(argv=None):
     a = _parser().parse_args(argv)
-    if a.command in ("printable", "orient", "slice-sweep") and a.orca:
+    if a.command in ("printable", "orient", "slice-sweep", "export", "finish") and a.orca:
         os.environ["ORCA_SLICER"] = a.orca      # before slice_gate is imported; its subprocesses inherit it
     if a.command == "check":
         from print_engineer import check
@@ -46,12 +62,30 @@ def main(argv=None):
     if a.command == "slice-sweep":
         from print_engineer import slice_sweep
         return slice_sweep.main(a.folder, a.part, a.printer)
+    if a.command == "export":
+        from print_engineer import export
+        return export.main(a.folder, a.printer)
+    if a.command == "finish":
+        from print_engineer import finish
+        return finish.run(a.folder, a.printer, a.orca)
     if a.command == "orient":
         from print_engineer import orient
         return orient.main(a.stl, a.printer, a.write)
     if a.command == "doctor":
         from print_engineer import doctor
         return doctor.main()
+    if a.command == "bought":
+        from print_engineer import bought
+        try:
+            bought.add(a.name, a.size, a.source, a.ref, a.keepout, a.folder)
+        except (OSError, ValueError) as e:
+            print(str(e), file=sys.stderr)
+            return 2
+        print(f"added {a.name}")
+        return 0
+    if a.command == "look":
+        from print_engineer import look
+        return look.main(a.folder)
     if a.command == "guide":
         from print_engineer import guide
         return guide.main(a.folder)

@@ -1,6 +1,7 @@
 """Print-in-place cone pivot with 12 detents: holds a pose. Joint axis along +y through (0, 0, AXIS_Z), flat on z = 0.
 Numbers: a test strip printed on a Bambu Lab A1 (J20 and J25 passed).
-Idea and numbers only from the Stack-chan arm (CC BY-NC-SA); this outline is our own. Gap: fits "pivot-hold" PLA."""
+Idea and numbers only from the Stack-chan arm (CC BY-NC-SA); this outline is our own. Gap: fits "pivot-hold" PLA.
+A pivot-hold mate makes the arm and its fork one print job (jobs.py): they print joined, in their assembled position."""
 import math
 
 import manifold3d as mf

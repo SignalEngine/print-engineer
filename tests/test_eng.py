@@ -41,7 +41,7 @@ def folder(gap=0.25, kind="slide", material="PLA", mates=None):
         mates = [{"a": "a.stl", "b": "b.stl", "kind": kind, "material": material}]
     with open(f"{d}/mates.json", "w") as f:
         json.dump(mates, f)
-    assembly(d, [["a.stl", "b.stl"]], fixed=["b.stl"], motion={"a.stl": {"axis": "z", "travel": 5}})
+    assembly(d, [["b.stl", "a.stl"]], fixed=["b.stl"], motion={"a.stl": {"axis": "z", "travel": 5}})
     return d
 
 
@@ -99,18 +99,46 @@ def cli(d):
 
 
 class Fits(unittest.TestCase):
+    def test_insert_note_skips_moving_fits(self):
+        # review-gate P3: a slide- or rotate-only design with join style "insert" got the insert/screw NOTE
+        # review-gate P3 x2: but a moving fit that names insert or screw itself keeps the NOTE
+        for style, mates, noted in (("insert", [{"kind": "rotate"}, {"kind": "slide"}], False),
+                                    ("insert", [{"kind": "rotate"}, {"kind": "glue"}], True),
+                                    ("glue", [{"kind": "rotate", "join": "insert"}], True),
+                                    ("glue", [{"kind": "slide", "join": "screw"}], True)):
+            d = tempfile.mkdtemp()
+            with open(f"{d}/print-engineer.json", "w") as f:
+                json.dump({"join": style, "around": []}, f)
+            with open(f"{d}/mates.json", "w") as f:
+                json.dump([dict(m, a="a.stl", b=f"b{i}.stl", material="PLA") for i, m in enumerate(mates)], f)
+            kinds = (style, mates)
+            self.assertEqual(check.NOTE_UNPROVEN in check.notes(d), noted, kinds)
+
     def test_real_table_is_clean(self):
         self.assertEqual(fits.table_errors(fits.ROWS), [])
 
     def test_seeded_unsourced_row_is_caught(self):
-        bad = fits.ROWS + [fits.Row("slide", "TPU", 0.3, 0.4, "", "published")]
+        bad = fits.ROWS + [fits.Row("slide", "TPU", 0.3, 0.45, "", "published")]
         self.assertTrue(fits.table_errors(bad))
+
+    def test_seeded_row_whose_own_gap_sits_on_its_limit_is_caught(self):
+        # round 3: gap 0.3 + error 0.1 = limit 0.4, so a sloped face reading 0.406 failed the table's own value
+        errors = fits.table_errors(fits.ROWS + [fits.Row("slide", "TPU", 0.3, 0.4, "x", "published")])
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("within 0.04 of its loose limit", errors[0])
+
+    def test_headroom_is_checked_on_any_iterable_and_against_the_runtime_printer_error(self):
+        late = fits.Row("slide", "TPU", 0.3, 0.4, "x", "published")
+        self.assertTrue(fits.table_errors(iter(fits.ROWS + [late])))
+        tiny = fits.Row("printer-error", "PLA", 0.001, None, "x", "published")      # not the ('printer-error', 'any') row
+        self.assertTrue(fits.table_errors([tiny] + fits.ROWS + [late]))
+        self.assertEqual(fits.table_errors([r for r in fits.ROWS if r.kind != "printer-error"]), ["no ('printer-error', 'any') row"])
 
     def test_seeded_duplicate_row_is_caught(self):
         self.assertTrue(fits.table_errors(fits.ROWS + [fits.ROWS[0]]))
 
     def test_seeded_unknown_rank_is_caught(self):
-        self.assertTrue(fits.table_errors(fits.ROWS + [fits.Row("slide", "TPU", 0.3, 0.4, "x", "guess")]))
+        self.assertTrue(fits.table_errors(fits.ROWS + [fits.Row("slide", "TPU", 0.3, 0.45, "x", "guess")]))
 
     def test_gap_gives_value_and_source(self):
         gap, source = fits.gap("rotate", "PETG-CF")
@@ -149,18 +177,18 @@ class Slop(unittest.TestCase):
     def test_good_mate_passes_with_numbers(self):
         r = self.mate(0.25)
         self.assertEqual((r["status"], r["gap"], r["tight"], r["loose"], r["limit_min"], r["limit_max"]),
-                         ("PASS", 0.25, 0.15, 0.35, 0.05, 0.40))
+                         ("PASS", 0.25, 0.15, 0.35, 0.05, 0.45))
         self.assertTrue(r["source"])
 
     def test_seeded_tight_mate_fails(self):
         self.assertEqual(self.mate(0.1)["status"], "FAIL")
 
     def test_seeded_loose_mate_fails(self):
-        self.assertEqual(self.mate(0.35)["status"], "FAIL")
+        self.assertEqual(self.mate(0.37)["status"], "FAIL")
 
     def test_each_kind_limits(self):
-        for kind, ok, tight, loose in (("glue", 0.1, 0.08, 0.22), ("slide", 0.15, 0.13, 0.32),
-                                       ("rotate", 0.3, 0.13, 0.32), ("print-in-place", 0.309, 0.28, 0.77)):
+        for kind, ok, tight, loose in (("glue", 0.1, 0.08, 0.22), ("slide", 0.15, 0.13, 0.37),
+                                       ("rotate", 0.3, 0.13, 0.37), ("print-in-place", 0.309, 0.28, 0.77)):
             self.assertEqual(self.mate(ok, kind)["status"], "PASS", kind)
             self.assertEqual(self.mate(tight, kind)["status"], "FAIL", kind)
             self.assertEqual(self.mate(loose, kind)["status"], "FAIL", kind)
@@ -379,6 +407,104 @@ class Hold(unittest.TestCase):
     def test_motion_past_travel_plus_1_fails(self):
         self.assertEqual({(p, d) for _, p, d in failed(self.rail_run(stop_at=7.5, travel=6))},
                          {("slider.stl", "+x"), ("slider.stl", "-x")})
+
+    def removable_run(self, back_wall=True, opening_stop=False, **extra):
+        """a 10 mm lid in a channel along y, open at the front (-y); the back wall stops it 0.2 mm behind."""
+        front = -5.2 if opening_stop is True else -35 if opening_stop == "far" else -50
+        back = 10.2 if back_wall == "5mm-away" else 5.2 if back_wall else 50
+        tube = trimesh.boolean.difference([box(-8, 8, -40, 40, -8, 8),
+                                           box(-5.2, 5.2, front, back, -5.2, 5.2)])
+        d = parts(tube=tube, lid=box(-5, 5, -5, 5, -5, 5))
+        assembly(d, [["tube.stl", "lid.stl"]], fixed=["tube.stl"],
+                 motion={"lid.stl": {"axis": "y", "travel": 45, "sign": -1, **extra}})
+        return d
+
+    def test_a_removable_lid_slides_out_with_a_note_and_stops_at_the_back(self):
+        rows = hold.run(self.removable_run(removable=True))
+        self.assertEqual(failed(rows), set(), rows)
+        notes = [(r["step"], r["direction"], r["why"]) for r in rows if r["status"] == "NOTE"]
+        self.assertEqual(notes, [(1, "-y", "removable by design")])
+        back = [r for r in rows if r["direction"] == "+y"]
+        self.assertEqual(len(back), 1)
+        self.assertTrue(back[0]["status"] == "PASS" and back[0]["travel"] < 1, back)
+
+    def test_the_same_lid_without_removable_fails_on_its_way_out(self):
+        self.assertEqual(failed(hold.run(self.removable_run())), {(1, "lid.stl", "-y"), ("covers_off", "lid.stl", "-y")})
+
+    def test_a_removable_lid_with_nothing_behind_it_still_fails(self):
+        rows = hold.run(self.removable_run(back_wall=False, removable=True))
+        self.assertEqual(failed(rows), {(1, "lid.stl", "+y")})
+
+    def test_a_removable_lid_with_its_back_stop_moved_5_mm_away_fails(self):
+        rows = hold.run(self.removable_run(back_wall="5mm-away", removable=True))
+        self.assertIn((1, "lid.stl", "+y"), failed(rows))
+
+    def test_a_removable_lid_that_cannot_come_out_fails(self):
+        rows = hold.run(self.removable_run(opening_stop=True, removable=True))
+        self.assertIn((1, "lid.stl", "-y"), failed(rows))
+        self.assertIn("removable part cannot come out", why(rows))
+
+    def test_a_removable_lid_in_a_channel_closed_far_ahead_fails(self):
+        rows = hold.run(self.removable_run(opening_stop="far", removable=True, travel=10))
+        self.assertIn((1, "lid.stl", "-y"), failed(rows))
+        self.assertIn("removable part cannot come out", why(rows))
+
+    def test_a_removable_lid_catches_a_tab_between_travel_samples(self):
+        channel = trimesh.boolean.difference([
+            box(-8, 8, -40, 40, -8, 8), box(-5.3, 5.3, -41, 5.3, -5.3, 5.3),
+        ])
+        housing = trimesh.boolean.union([channel, box(5, 5.8, -20.38, -20.08, -3, 3)])
+        lid = trimesh.boolean.union([
+            box(-5, 4.65, -5, 5, -5, 5), box(4.5, 5.25, -0.27, 0.03, -3, 3),
+        ])
+        d = parts(housing=housing, lid=lid)
+        assembly(d, [["housing.stl", "lid.stl"]], fixed=["housing.stl"],
+                 motion={"lid.stl": {"axis": "y", "travel": 10, "sign": -1, "removable": True}})
+        rows = hold.run(d)
+        self.assertIn((1, "lid.stl", "-y"), failed(rows))
+        self.assertIn("removable part cannot come out", why(rows))
+
+    def test_removal_tolerance_applies_per_pose(self):
+        outer = slop.manifold(box(-8, 8, -40, 40, -8, 8))
+        wide = slop.manifold(box(-5.2, 5.2, -12, 5.2, -5.2, 5.2))
+        narrow = slop.manifold(box(-5.2, 4.799995, -41, -11, -5.2, 5.2))
+        housing = slop.shrink(outer - (wide + narrow), fits.printer_error())
+        lid = slop.shrink(slop.manifold(box(-5, 5, -5, 5, -5, 5)), fits.printer_error())
+        self.assertTrue(hold._comes_out(lid, {"housing": housing}, hold.DIRS["-y"]))
+
+    def test_exhausted_removal_search_reports_an_unverified_exit(self):
+        d = self.removable_run(removable=True)
+        with unittest.mock.patch.object(hold, "REMOVAL_INTERVAL_BUDGET", 0):
+            rows = hold.run(d)
+        self.assertIn((1, "lid.stl", "-y"), failed(rows))
+        self.assertIn(hold.REMOVAL_INCONCLUSIVE, why(rows))
+        self.assertNotIn("removable part cannot come out", why(rows))
+
+    def test_joined_body_keeps_identical_removable_motion(self):
+        motion = {"axis": "y", "travel": 1, "sign": -1, "removable": True}
+        solids = {
+            "a": slop.manifold(box(0, 1, 0, 1, 0, 1)),
+            "b": slop.manifold(box(1, 2, 0, 1, 0, 1)),
+        }
+        for join in ("glued", "snaps"):
+            config = {"glued": [], "snaps": [], "fixed": [], "covers": [],
+                      "motion": {"a": motion.copy(), "b": motion.copy()}}
+            config[join] = [["a", "b"]]
+            body, = hold._bodies(solids, config, solids).values()
+            self.assertEqual(body[2], motion)
+
+    def test_pin_held_only_by_a_removable_lid_fails_covers_off(self):
+        d = pin_set()
+        assembly(d, [["plate.stl"], ["pin.stl"], ["cap.stl"]], fixed=["plate.stl"],
+                 motion={"cap.stl": {"axis": "x", "travel": 20, "removable": True}})
+        rows = hold.run(d)
+        self.assertIn(("covers_off", "pin.stl", "+z"), failed(rows))
+
+    def test_removable_must_be_true_or_false(self):
+        result = check.run(self.removable_run(removable="yes"))
+        self.assertEqual(result["status"], "FAIL")
+        self.assertIn("removable is true or false", why(result["sweep"]))
+        self.assertIn(("covers_off", "lid.stl", "-y"), failed(result["hold"]))     # "yes" is not true: no NOTE
 
     def test_modelled_overlap_fails_before_any_push(self):
         d = parts(a=box(0, 10, 0, 10, 0, 10), b=box(5, 15, 0, 10, 0, 10))
@@ -933,7 +1059,8 @@ def joint_folder(joint, glued=True):
     with open(f"{d}/mates.json", "w") as f:
         json.dump(joint["mates"], f)
     with open(f"{d}/assembly.json", "w") as f:
-        json.dump({"steps": joint["assembly"], "fixed": joint["fixed"], "glued": joint["glued"] if glued else []}, f)
+        json.dump({"steps": joint["assembly"], "fixed": joint["fixed"], "glued": joint["glued"] if glued else [],
+                   **({"stock": joint["stock"]} if joint.get("stock") else {})}, f)
     return d
 
 
@@ -1315,6 +1442,27 @@ class Probe(unittest.TestCase):
             free = probe._free("unused", {"steps": [None]})
         self.assertEqual(free, {"a.stl": {"assembled": ["fixed", "keep-out"], "covers_off": ["keep-out"]},
                                 "b.stl": {"assembled": ["fixed"], "covers_off": []}})
+
+    def test_removable_note_is_listed_as_a_free_opening_direction(self):
+        rows = [{"step": 1, "part": "lid.stl", "direction": "-y", "status": "NOTE",
+                 "why": "removable by design"}]
+        with unittest.mock.patch.object(probe.check, "run", return_value={"hold": rows}):
+            free = probe._free("unused", {"steps": [None]})
+        self.assertEqual(free, {"lid.stl": {"assembled": ["-y"], "covers_off": []}})
+
+    def test_blocked_removable_opening_is_not_listed_as_free(self):
+        rows = [{"step": 1, "part": "lid.stl", "direction": "-y", "status": "FAIL",
+                 "why": "removable part cannot come out"}]
+        with unittest.mock.patch.object(probe.check, "run", return_value={"hold": rows}):
+            free = probe._free("unused", {"steps": [None]})
+        self.assertEqual(free, {"lid.stl": {"assembled": [], "covers_off": []}})
+
+    def test_probe_keeps_an_unverified_removal_visible(self):
+        rows = [{"step": 1, "part": "lid.stl", "direction": "-y", "status": "FAIL",
+                 "why": hold.REMOVAL_INCONCLUSIVE}]
+        with unittest.mock.patch.object(probe.check, "run", return_value={"hold": rows}):
+            free = probe._free("unused", {"steps": [None]})
+        self.assertEqual(free, {"lid.stl": {"assembled": ["removal path unverified"], "covers_off": []}})
 
     def test_lists_meshes_mates_rows_and_free_directions(self):
         code, data, text = probe_cli(folder())
@@ -1958,9 +2106,10 @@ class LimitsUnchanged(unittest.TestCase):
         self.assertEqual((slop.OVERLAP_MM3, slop.SEARCH_MM, slop.STEP_MM), (1e-3, 3.0, 0.25))
         self.assertEqual(fits.TIGHT_MIN, {"glue": 0.0, "slide": 0.05, "rotate": 0.05, "print-in-place": 0.20,
                                           "pivot-hold": 0.05})
+        self.assertEqual(fits.HEADROOM_MM, 0.04)
         self.assertEqual({(r.kind, r.material): (r.gap, r.loose_limit) for r in fits.ROWS},
-                         {("glue", "PLA"): (0.15, 0.30), ("slide", "PLA"): (0.30, 0.40), ("rotate", "PLA"): (0.30, 0.40),
-                          ("rotate", "PETG-CF"): (0.275, 0.40), ("pivot-hold", "PLA"): (0.20, 0.47),
+                         {("glue", "PLA"): (0.15, 0.30), ("slide", "PLA"): (0.30, 0.45), ("rotate", "PLA"): (0.30, 0.45),
+                          ("rotate", "PETG-CF"): (0.275, 0.45), ("pivot-hold", "PLA"): (0.20, 0.47),
                           ("print-in-place", "PLA"): (0.71, 0.85), ("printer-error", "any"): (0.1, None)})
         self.assertEqual((printable.BRIDGE_MAX_MM, printable.SAMPLE_MM), (10, 0.4))
         self.assertEqual((bridges.BELOW, bridges.DOWN_NZ), ((0.05, 0.15, 0.25), -0.7072))

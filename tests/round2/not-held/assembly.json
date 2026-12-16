@@ -1,0 +1,54 @@
+{
+ "steps": [
+  {
+   "add": [
+    "base.stl"
+   ],
+   "down": "-z"
+  },
+  {
+   "add": [
+    "backrest.stl"
+   ],
+   "down": "-z"
+  },
+  {
+   "add": [
+    "pin_hinge.stl"
+   ],
+   "down": "-x"
+  },
+  {
+   "add": [
+    "leg.stl"
+   ],
+   "down": "-y"
+  },
+  {
+   "add": [
+    "pin_leg.stl"
+   ]
+  }
+ ],
+ "fixed": [
+  "base.stl"
+ ],
+ "glued": [
+  [
+   "pin_hinge.stl",
+   "base.stl"
+  ],
+  [
+   "pin_leg.stl",
+   "leg.stl"
+  ]
+ ],
+ "stock": {
+  "pin_hinge.stl": {
+   "diameter": 1.75
+  },
+  "pin_leg.stl": {
+   "diameter": 1.75
+  }
+ }
+}

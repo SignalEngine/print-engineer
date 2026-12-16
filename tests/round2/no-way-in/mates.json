@@ -1,0 +1,38 @@
+[
+ {
+  "a": "pin_hinge.stl",
+  "b": "base.stl",
+  "kind": "glue",
+  "material": "PLA"
+ },
+ {
+  "a": "pin_hinge.stl",
+  "b": "backrest.stl",
+  "kind": "rotate",
+  "material": "PLA"
+ },
+ {
+  "a": "pin_leg.stl",
+  "b": "backrest.stl",
+  "kind": "glue",
+  "material": "PLA"
+ },
+ {
+  "a": "pin_leg.stl",
+  "b": "leg.stl",
+  "kind": "rotate",
+  "material": "PLA"
+ },
+ {
+  "a": "base.stl",
+  "b": "backrest.stl",
+  "kind": "rotate",
+  "material": "PLA"
+ },
+ {
+  "a": "backrest.stl",
+  "b": "leg.stl",
+  "kind": "rotate",
+  "material": "PLA"
+ }
+]

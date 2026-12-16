@@ -4,27 +4,37 @@ printed size (shrunk by the printer error). On a declared motion axis only the f
 the run. There is exactly one fixed body, at every step. A glued pair counts only with a passing "glue" mate, and only once both its parts are in. A pair with a passing "snap"
 mate counts as glued without being listed (a snapped cover still comes off in covers_off). A bought part's keep-out
 boxes may not be entered by any printed part; they hold nothing. chains() measures the stacked play of a part chain. free_travel steps to the first contact (slop.first_contact).
+A motion entry with "removable": true may leave by design: its opening push is a NOTE only when free travel exceeds the
+declared travel and the part then slides clear past every fixed body (other moving parts are not checked); otherwise it FAILs because the part cannot come out. The closing push must stop within PUSH_MM.
 
 <folder>/assembly.json = {"steps": [{"add": ["a.stl"], "down": "-z"},
   {"add": [{"part": "bought:sg90", "pos": [x, y, z], "rot": [rx, ry, rz]}]}],       (the last step has no "down")
-  "fixed": [ids], "covers": [ids], "glued": [[a, b]], "motion": {id: {"axis": "x|y|z", "travel": mm}},
+  "fixed": [ids], "covers": [ids], "glued": [[a, b]], "motion": {id: {"axis": "x|y|z", "travel": mm, "removable": bool}},
   "chains": [{"name": "...", "parts": [ordered ids], "axis": "x|y|z", "limit_mm": mm}]}
+"stock": {"pin.stl": {"diameter": 1.75}} names a cut length of filament: the mesh must be that rod (jobs.stock), it is held and
+swept like any part but never printed.
 A step may also carry "tools", "consumables" (lists of text) and "note" (text): only guide.py reads them.
 STLs are relative to the folder and already in the assembled pose."""
 import json
 import math
 import os
 
+import manifold3d as mf
+import numpy as np
+
 from print_engineer import strength
-from print_engineer import bought, fits, slop
+from print_engineer import bought, fits, jobs, reasons, slop
 
 DIRS = {"+x": (1, 0, 0), "-x": (-1, 0, 0), "+y": (0, 1, 0), "-y": (0, -1, 0), "+z": (0, 0, 1), "-z": (0, 0, -1)}
+ORDER = ("+z", "-z", "+x", "-x", "+y", "-y")      # the order a way in is looked for (the guide takes the first)
 TOL = slop.OVERLAP_MM3
 PUSH_MM = 1.0
+REMOVAL_INTERVAL_BUDGET = 256  # cap ambiguous sweeps, fail closed
+REMOVAL_INCONCLUSIVE = "removal path could not be verified within the sweep budget"
 MAX_TRAVEL_MM = 300     # bed-size class; the search steps along the whole travel
 CHAIN_SEARCH_MM = 20    # a pair still free this far is not captured
-KEYS = ("steps", "fixed", "covers", "glued", "motion", "chains", "flex")    # flex: judged by sweep.py
-MOTION_KEYS = ("axis", "travel", "sign", "coupled")    # sign, coupled: read by sweep.py
+KEYS = ("steps", "fixed", "covers", "glued", "motion", "chains", "flex", "stock")    # flex: judged by sweep.py
+MOTION_KEYS = ("axis", "travel", "sign", "coupled", "removable")    # sign, coupled, removable: validated by sweep.py
 GUIDE_KEYS = ("tools", "consumables", "note")    # read by guide.py
 SNAP_KEYS = ("feature", "length_mm", "thickness_mm", "width_mm", "material", "layers", "repeated", "deflection_mm",
              "force_n")    # strength.py's row, from its docstring
@@ -42,6 +52,72 @@ def free_travel(solid, others, v, dmax, iters=9):
     """Largest slide (mm, capped at dmax) along v before the first overlap."""
     t = slop.first_contact(lambda d: bool(_hits(solid.translate([c * d for c in v]), others)), dmax, iters)
     return dmax if t is None else round(t, 3)
+
+
+def clear(solid, others, v):
+    """Slide (mm) along v after which the boxes no longer overlap, so nothing further on can be hit."""
+    if not others:
+        return 0.0
+    axis = next(i for i in range(3) if v[i])
+    box = solid.bounding_box()
+    if v[axis] > 0:
+        return max(0.0, max(o.bounding_box()[axis + 3] for o in others.values()) - box[axis])
+    return max(0.0, box[axis + 3] - min(o.bounding_box()[axis] for o in others.values()))
+
+
+def exits(solid, others):
+    """{direction: slide to clear the boxes} for each of the six straight directions in which `solid` leaves `others`
+    without touching them, in ORDER. A slide within 0.001 mm of the full distance counts as the full distance."""
+    out = {}
+    for name in ORDER:
+        far = clear(solid, others, DIRS[name])
+        if not far or free_travel(solid, others, DIRS[name], far) >= far - 0.001:
+            out[name] = far
+    return out
+
+
+def _comes_out(solid, stops, v):
+    """True for a verified exit, False for a collision, None if the search is inconclusive."""
+    i, sign = next((i, c) for i, c in enumerate(v) if c)
+    lo, hi = solid.bounding_box()[i], solid.bounding_box()[i + 3]
+    if not stops:
+        return True
+    bounds = [s.bounding_box() for s in stops.values()]
+    clear = max(b[i + 3] for b in bounds) - lo if sign > 0 else hi - min(b[i] for b in bounds)
+    if clear <= 0:
+        return True
+
+    # The swept solid is the starting solid plus the prisms from its forward-facing
+    # triangles. Its cost depends on the mesh, rather than the distance traveled.
+    mesh = solid.to_mesh64()
+    vertices = np.asarray(mesh.vert_properties)[:, :3]
+    triangles = vertices[mesh.tri_verts]
+    normals = np.cross(triangles[:, 1] - triangles[:, 0], triangles[:, 2] - triangles[:, 0])
+    forward = triangles[normals[:, i] * sign > 0]
+    direction = np.asarray(v)
+
+    # A swept overlap bounds every pose in the interval. Split uncertain
+    # intervals so small contacts at different poses do not add up to a jam.
+    pending = [(0.0, clear)]
+    for _ in range(REMOVAL_INTERVAL_BUDGET):
+        if not pending:
+            return True
+        start, end = pending.pop()
+        offset = direction * start
+        shift = direction * (end - start)
+        prisms = [mf.Manifold.hull_points(np.concatenate((face, face + shift)))
+                  for face in forward]
+        swept = mf.Manifold.batch_boolean([solid, *prisms], mf.OpType.Add)
+        _need(swept.status() == mf.Error.NoError, f"removal sweep failed: {swept.status()}")
+        if not _hits(swept.translate(offset), stops):
+            continue
+        mid = (start + end) / 2
+        if _hits(solid.translate(direction * mid), stops):
+            return False
+        if mid in (start, end):
+            return None
+        pending.extend(((mid, end), (start, mid)))
+    return None if pending else True
 
 
 def _need(ok, message):
@@ -64,6 +140,65 @@ def snap(mate):
     return strength.check(mate)
 
 
+STL_HEADER, STL_TRIANGLE = 84, 50      # a binary STL is an 80-byte header, a 4-byte count, then 50 bytes a triangle
+MAC_MARK = b"\x00\x05\x16\x07"           # first bytes of a macOS "._" metadata file
+
+
+def _binary_stl(path, head):
+    size = os.path.getsize(path)
+    return size >= STL_HEADER and size == STL_HEADER + STL_TRIANGLE * int.from_bytes(head[80:84], "little")
+
+
+def _metadata_file(path):
+    """True for a macOS "._" metadata file: the mark first, and not a mesh. A file that cannot be read is not one."""
+    try:
+        with open(path, "rb") as f:
+            head = f.read(STL_HEADER)
+        return head[:4] == MAC_MARK and not _binary_stl(path, head)
+    except OSError:
+        return False
+
+
+def _same(path, other):
+    try:
+        return os.path.samefile(path, other)
+    except OSError:
+        return False
+
+
+def models(folder, kinds=(".stl",), besides=()):
+    """Names of the model files directly in `folder`, sorted, any case, hidden ones too, less the parts in `besides`
+    (compared as files, so a link or another spelling of a part is the part). A macOS "._" metadata file is told by its
+    first bytes, so a real mesh with such a name still counts; a file that cannot be read counts as a model file."""
+    names = []
+    for name in sorted(os.listdir(folder)):
+        path = os.path.join(folder, name)
+        if not name.lower().endswith(tuple(kinds)) or not os.path.isfile(path):
+            continue
+        if any(_same(path, os.path.join(folder, p)) for p in besides):
+            continue
+        if name.startswith("._") and _metadata_file(path):
+            continue
+        names.append(name)
+    return names
+
+
+def step_errors(steps):
+    """Every step-direction problem in assembly.json "steps", as text: an intermediate step needs "down" (one of DIRS),
+    the last step may not have one. Steps count from 1. Anything else wrong with a step is _read's to report."""
+    out = []
+    if not isinstance(steps, list):
+        return out
+    for number, step in enumerate(steps, 1):
+        if not isinstance(step, dict):
+            continue
+        if number < len(steps) and not (isinstance(step.get("down"), str) and step["down"] in DIRS):
+            out.append(f'step {number} needs "down": one of {", ".join(DIRS)} (which way gravity pulls during that step)')
+        elif number == len(steps) and "down" in step:
+            out.append(f'step {number} is the last step: remove "down" (it is judged in all directions)')
+    return out
+
+
 def _read(folder):
     """-> (solids {id: Manifold}, steps [[id]], assembly dict, keep-outs [(name, Manifold)]).
     Raises on anything it cannot trust."""
@@ -71,7 +206,8 @@ def _read(folder):
         a = json.load(f)
     _need(isinstance(a, dict) and not set(a) - set(KEYS), f"assembly.json must be an object with keys from {KEYS}")
     _need(isinstance(a.get("steps"), list) and a["steps"], "no steps")
-    registry = bought.load()
+    _need(not step_errors(a["steps"]), "; ".join(step_errors(a["steps"])))
+    registry = bought.load(folder)
     solids, steps, keepouts = {}, [], []
     for number, step in enumerate(a["steps"], 1):
         _need(isinstance(step, dict) and isinstance(step.get("add"), list) and step["add"], 'a step is {"add": [...]}')
@@ -81,7 +217,7 @@ def _read(folder):
         _need(isinstance(step.get("note", ""), str), f"step {number}: note is text")
         judged = set(step) - set(GUIDE_KEYS)
         if number < len(a["steps"]):
-            _need(judged == {"add", "down"} and step["down"] in DIRS,
+            _need(judged == {"add", "down"} and isinstance(step["down"], str) and step["down"] in DIRS,
                   f'step {number} is intermediate: it needs "down" as one of {", ".join(DIRS)}')
         else:
             _need(judged == {"add"}, 'the last step is {"add": [...]}: it is judged in all directions, no "down"')
@@ -104,6 +240,8 @@ def _read(folder):
                 solids[part] = slop.load(os.path.join(folder, part))
             ids.append(part)
         steps.append((ids, step.get("down")))
+    a["stock"] = jobs.stock(folder)      # cut stock: the mesh must be the rod, else this raises
+    _need(all(p in solids for p in a["stock"]), "stock is never added in steps")
     a.setdefault("fixed", [])
     a.setdefault("covers", [])
     a.setdefault("glued", [])
@@ -145,14 +283,23 @@ def _bodies(solids, a, present):
     """{name: (solid, fixed, motion or None)} for the parts present now. A fixed body is also the motion end stop."""
     out = {}
     for members in _groups([p for p in solids if p in present], a):
-        solid = solids[members[0]]
-        for p in members[1:]:
-            solid += solids[p]
+        solid = _joined(solids, members)
         motions = [a["motion"][p] for p in members if p in a["motion"]]
         _need(all(m == motions[0] for m in motions), f"two different motions in one glued body: {'+'.join(members)}")
-        motion = motions[0] if len(motions) == 1 else None
+        motion = motions[0] if motions else None
         out["+".join(members)] = (solid, any(p in a["fixed"] for p in members), motion)
     return out
+
+
+def _not_held(solid, others, v, pushed):
+    """Why a push of PUSH_MM along v met nothing: free for slop.SEARCH_MM, or stopped only after so many mm, by what.
+    `pushed` ({direction: parts hit by the push}) adds the directions that do hold, at an intermediate step."""
+    t, hit = reasons.blocked(solid, others, v, slop.SEARCH_MM, _hits, free_travel)
+    text = f"free for at least {slop.SEARCH_MM:g} mm" if t is None else f"stops only after {reasons.mm(t)} mm at {', '.join(hit) or 'nothing found'} (a push is {PUSH_MM:g} mm)"
+    if pushed is not None:
+        held = [d for d, h in pushed.items() if h]
+        text += f"; held in: {', '.join(held)}" if held else "; held in no direction"
+    return text
 
 
 def _push(step, bodies, down=None):
@@ -166,18 +313,33 @@ def _push(step, bodies, down=None):
         others = {n: b[0] for n, b in bodies.items() if n != name}
         edges[name] = set()
         stops = {n: b[0] for n, b in bodies.items() if n != name and b[1]}
+        pushed = {d: _hits(solid.translate([c * PUSH_MM for c in v]), stops if motion and d[1] == motion["axis"] else others)
+                  for d, v in DIRS.items()}
         for d, v in DIRS.items():
             moves = motion and d[1] == motion["axis"]
-            held = _hits(solid.translate([c * PUSH_MM for c in v]), stops if moves else others)
+            held = pushed[d]
             if not moves:
                 edges[name].update(held)
             if down and d != down:
                 continue
             if moves:
                 run = free_travel(solid, stops, v, motion["travel"] + 2)
-                rows.append(row(step, name, d, run, held, "PASS" if run <= motion["travel"] + 1 else "FAIL"))
+                opening = v["xyz".index(motion["axis"])] == motion.get("sign", 1)
+                if motion.get("removable") is True and opening:
+                    exit_clear = run > motion["travel"] and _comes_out(solid, stops, v)
+                    if exit_clear:
+                        rows.append(row(step, name, d, run, held, "NOTE", why="removable by design"))
+                    else:
+                        reason = REMOVAL_INCONCLUSIVE if exit_clear is None else "removable part cannot come out"
+                        rows.append(row(step, name, d, run, held, "FAIL", why=reason))
+                else:
+                    allowed = PUSH_MM if motion.get("removable") is True else motion["travel"] + 1
+                    moved = f"at least {run:g}" if run >= motion["travel"] + 2 else f"{run:g}"
+                    rows.append(row(step, name, d, run, held, "PASS") if run <= allowed else
+                                row(step, name, d, run, held, "FAIL", why=f"moves {moved} mm, allowed {allowed:g} mm"))
             else:
-                rows.append(row(step, name, d, None, held, "PASS" if held else "FAIL"))
+                rows.append(row(step, name, d, None, held, "PASS") if held else
+                            row(step, name, d, None, held, why=_not_held(solid, others, v, pushed if down else None)))
     # a cluster that only holds itself floats: every body must reach a fixed one through its holders
     grounded = {n for n, b in bodies.items() if b[1]}
     while True:
@@ -185,7 +347,8 @@ def _push(step, bodies, down=None):
         if not more:
             break
         grounded |= more
-    rows += [row(step, n, "chain", None, sorted(held)) for n, held in edges.items() if n not in grounded]
+    rows += [row(step, n, "chain", None, sorted(held), why="held only by parts that do not reach the fixed part")
+             for n, held in edges.items() if n not in grounded]
     return rows
 
 
@@ -199,10 +362,13 @@ def run(folder, checks=()):
             rows += [row(None, p, "keep-out", why=f"keep-out {name} blocked by {p}") for p, s in solids.items()
                      if not p.startswith("bought:") and (space ^ s).volume() > TOL]
         ids = list(solids)
+        crossed = []
         for i, x in enumerate(ids):
             for y in ids[i + 1:]:
-                overlap = (solids[x] ^ solids[y]).volume()
-                _need(overlap <= TOL, f"parts overlap as modelled: {x} and {y} share {overlap:.4f} mm3")
+                shared = solids[x] ^ solids[y]
+                if shared.volume() > TOL:
+                    crossed.append(f"{x} and {y} share {shared.volume():.4f} mm3 at {reasons.overlap_place(shared.bounding_box())}")
+        _need(not crossed, f"parts overlap as modelled: {'; '.join(crossed)}")
         glue = [{c["a"], c["b"]} for c in checks if c["kind"] == "glue" and c["status"] == "PASS"]
         for x, y in a["glued"]:
             _need({x, y} in glue, f"no passing glue mate in mates.json for {x} and {y}")
@@ -213,9 +379,101 @@ def run(folder, checks=()):
         for n, (added, down) in enumerate(steps, 1):
             present |= set(added)
             rows += _push(n, _bodies(printed, a, present), down)
-        rows += _push("covers_off", _bodies(printed, a, present - set(a["covers"])))
+        removable = {p for p, m in a["motion"].items() if m.get("removable") is True}
+        removable_bodies = {p for group in _groups(list(solids), a) if set(group) & removable for p in group}
+        rows += _push("covers_off", _bodies(printed, a, present - set(a["covers"]) - removable_bodies))
     except Exception as e:  # fail closed
         return [row(None, "assembly.json", None, why=f"{type(e).__name__}: {e}")]
+    return rows
+
+
+def _joined(solids, names):
+    """The named solids as one."""
+    whole = solids[names[0]]
+    for name in names[1:]:
+        whole = whole + solids[name]
+    return whole
+
+
+def _stopped_in(solid, placed):
+    """Each of the six directions with the free distance and the parts hit there, longest first (ties keep ORDER)."""
+    found = []
+    for name in ORDER:
+        t, hit = reasons.blocked(solid, placed, DIRS[name], clear(solid, placed, DIRS[name]), _hits, free_travel)
+        found.append((t or 0, f"{name} {reasons.mm(t or 0)} mm ({', '.join(hit)})" if hit else f"{name} {reasons.mm(t or 0)} mm"))
+    return ", ".join(text for _, text in sorted(found, key=lambda f: -f[0]))
+
+
+def ways_in(folder, checks=()):
+    """One row per part, in step and list order: each part is slid out along +-x, +-y, +-z at its printed size (bought
+    parts at registry size) against the parts placed before it. PASS = a straight way out, so a straight way in.
+    No straight way = FAIL "no straight way in at step N", except: a part with a passing snap mate with a part already
+    placed is a NOTE (goes in by flexing its snap), and a "motion" part that is not removable is a NOTE (goes in past
+    its own stop). A "motion" part also passes when its declared opening motion takes it clear out.
+    Parts that print joined go in as one body and get the same row each. A snap or stop excuses only a member that has
+    no straight way in alone; the other members, as one body, must have a straight way in, else FAIL. A unit where
+    every member is excused, or where no member is, FAILs (fail closed).
+    Known limit: a part that goes in by a tilt or by two moves fails. No assembly.json: no rows (run() judges bad input)."""
+    if not os.path.exists(os.path.join(folder, "assembly.json")):
+        return []
+    try:
+        solids, steps, a, _ = _read(folder)
+    except Exception:  # run() reports this
+        return []
+    try:
+        error = fits.printer_error()
+        printed = {p: s if p.startswith("bought:") else slop.shrink(s, error) for p, s in solids.items()}
+        snaps = [(c["a"], c["b"]) for c in checks if c["kind"] == "snap" and c["status"] == "PASS"]
+        rows, placed = [], {}
+        together = jobs.joined(folder)      # print-in-place / pivot-hold parts go in as one body
+        for n, (added, _) in enumerate(steps, 1):
+            units, seen = [], set()
+            for part in added:
+                group = next((g for g in together if part in g), [part])
+                if part in seen:
+                    continue
+                if any(m not in added for m in group if m in printed):
+                    rows.append(row(n, part, "way in", why=f"{part} prints joined to {', '.join(m for m in group if m != part)}: "
+                                    f"they must be added in the same step"))
+                    placed[part] = printed[part]
+                    seen.add(part)
+                    continue
+                members = [m for m in dict.fromkeys(added) if m in group]
+                seen.update(members)
+                units.append(members)
+            for members in units:
+                solid = _joined(printed, members)
+                motions = {m: a["motion"][m] for m in members if m in a["motion"]}
+                stopped = {m for m, v in motions.items() if v.get("removable") is not True}
+                snapped = {p for s in snaps for p, q in (s, s[::-1]) if p in members and q in placed} - set(motions)
+
+                # a stop or snap excuses a part that cannot get in alone; one that can still counts for the joined unit
+                excused = {m for m in stopped | snapped if not exits(printed[m], placed)}
+
+                def others_get_in(excused):     # an excuse is the part's own: the parts joined to it still need a way in
+                    rest = [m for m in members if m not in excused]
+                    if not rest:                # a joined unit needs one member that really gets in
+                        return len(members) == 1
+                    return bool(exits(_joined(printed, rest), placed))
+
+                found = exits(solid, placed)
+                opened = [] if found else [_comes_out(solid, placed, DIRS[("-" if v.get("sign", 1) < 0 else "+") + v["axis"]])
+                                           for v in motions.values()]
+                if found:
+                    result = dict(status="PASS", why=f"straight way in along {next(iter(found))}")
+                elif any(opened):
+                    result = dict(status="PASS", why="comes out along its declared motion")
+                elif None in opened:
+                    result = dict(why=REMOVAL_INCONCLUSIVE)
+                elif (stopped or snapped) and others_get_in(excused):
+                    result = dict(status="NOTE", why=" and ".join(
+                        ["goes in past its own stop"] * bool(stopped) + ["goes in by flexing its snap"] * bool(snapped)) + ": not checked")
+                else:
+                    result = dict(why=f"no straight way in at step {n}: {_stopped_in(solid, placed)}")
+                rows += [row(n, m, "way in", **result) for m in members]
+                placed.update({m: printed[m] for m in members})
+    except Exception as e:  # fail closed
+        return [row(None, "assembly.json", "way in", why=f"{type(e).__name__}: {e}")]
     return rows
 
 

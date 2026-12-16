@@ -1,0 +1,41 @@
+{
+ "steps": [
+  {
+   "add": [
+    "box.stl"
+   ],
+   "down": "-z"
+  },
+  {
+   "add": [
+    "lid.stl"
+   ],
+   "down": "-z"
+  },
+  {
+   "add": [
+    "pin.stl"
+   ],
+   "down": "-z"
+  },
+  {
+   "add": [
+    "plug.stl"
+   ]
+  }
+ ],
+ "fixed": [
+  "box.stl"
+ ],
+ "glued": [
+  [
+   "plug.stl",
+   "box.stl"
+  ]
+ ],
+ "stock": {
+  "pin.stl": {
+   "diameter": 1.75
+  }
+ }
+}

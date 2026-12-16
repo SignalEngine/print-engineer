@@ -34,7 +34,7 @@ def failing(folder):
     """The parts the check names in a FAIL row."""
     result = check.run(str(folder))
     return ({c["name"].split("~")[1] for c in result["checks"] if c["status"] != "PASS"}
-            | {r["part"] for r in result["hold"] if r["status"] != "PASS"})
+            | {r["part"] for r in result["hold"] if r["status"] == "FAIL"})
 
 
 def shot(folder, png, direction, apart, subject, red=(), size=(1200, 900)):

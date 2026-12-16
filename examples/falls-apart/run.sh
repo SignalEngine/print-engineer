@@ -6,5 +6,9 @@ export ENG_VIEW=0
 for design in before after; do
     echo "== $design"
     $PE check "$design"
-    echo "exit $?"
+    status=$?
+    echo "exit $status"
+    eval "${design}_status=$status"
 done
+# the run passes only when the check catches the broken design and passes the fixed one
+[ "$before_status" = 1 ] && [ "$after_status" = 0 ]

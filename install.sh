@@ -9,7 +9,7 @@ PYTHON="$HERE/.venv/bin/python"
 
 if [ "${1:-}" = "--check" ]; then
     [ -x "$PYTHON" ] || PYTHON=$BASE
-    exec env PYTHONPATH="$HERE" "$PYTHON" -B -m print_engineer doctor
+    exec env PYTHONPATH="$HERE" "$PYTHON" -P -B -m print_engineer doctor
 fi
 [ $# -eq 0 ] || { echo "usage: install.sh [--check]" >&2; exit 2; }
 

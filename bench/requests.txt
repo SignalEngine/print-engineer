@@ -1,0 +1,10 @@
+# The fixed benchmark requests, one per line. First six count (pass mark 5 of 6); the two stretch requests do not.
+# First message of each session: I'd like to 3D print this: <request>. Please design it and get it ready to print.
+a sliding-lid pencil box
+a phone stand with a hinge
+a cable clip that snaps on a 25 mm desk edge
+a drawer unit with 2 drawers
+a pin hinge box with a captive pin
+a Raspberry Pi 4 case
+stretch: an umbrella holder for a dog's harness on walks
+stretch: a small walking robot

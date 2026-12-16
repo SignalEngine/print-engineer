@@ -1,0 +1,14 @@
+[
+ {
+  "a": "panel.stl",
+  "b": "leg.stl",
+  "kind": "pivot-hold",
+  "material": "PLA"
+ },
+ {
+  "a": "panel.stl",
+  "b": "shelf.stl",
+  "kind": "glue",
+  "material": "PLA"
+ }
+]

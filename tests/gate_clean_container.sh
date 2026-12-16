@@ -17,8 +17,9 @@ sed -n '/^## Try it in 60 seconds/,/^## /p' probe/README.md | sed -n '1,/^```$/!
     | sed 's#https://github.com/SignalEngine/print-engineer#/tmp/repo.bundle print-engineer#' > quick.sh
 grep -qxF './install.sh' quick.sh || fail "the README install line was not found"
 set -e; . ./quick.sh; set +e
-for example in drawer-rattle falls-apart openscad-box; do
-    bash "examples/$example/run.sh" | diff "examples/$example/expected.txt" - || fail "$example differs"
+for example in drawer-rattle falls-apart openscad-box from-a-request; do
+    bash "examples/$example/run.sh" > got.txt || fail "$example exit $?"
+    diff "examples/$example/expected.txt" got.txt || fail "$example differs"
 done
 out=$(.venv/bin/print-engineer printable examples/openscad-box/after 2>&1); code=$?
 [ $code -eq 2 ] && [[ $out == *"OrcaSlicer not found"* ]] || fail "printable: exit $code: $out"

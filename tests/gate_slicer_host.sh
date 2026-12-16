@@ -8,7 +8,10 @@ failed=0
 compare() {     # compare <expected file> <README command arguments...>
     local expected=$1; shift
     grep -qxF ".venv/bin/print-engineer $*" README.md || { echo "not a README command: $*"; failed=1; }
-    "$PY" -B -m print_engineer "$@" | diff "$expected" - || { echo "differs: $*"; failed=1; }
+    local got; got=$(mktemp)
+    "$PY" -B -m print_engineer "$@" > "$got" || { echo "exit $?: $*"; failed=1; }
+    diff "$expected" "$got" || { echo "differs: $*"; failed=1; }
+    rm -f "$got"
 }
 compare examples/openscad-box/expected-printable.txt printable examples/openscad-box/after
 compare examples/openscad-box/expected-orient.txt orient examples/openscad-box/after/lid.stl

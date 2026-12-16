@@ -16,10 +16,8 @@ import tempfile
 import numpy
 import trimesh
 
-from print_engineer import check, fits, hold, render, slop
+from print_engineer import check, fits, hold, jobs, render, slop
 
-ORDER = ("+z", "-z", "+x", "-x", "+y", "-y")
-MOVING_FITS = ("slide", "rotate", "print-in-place")      # these are not joints, so no insert goes in them
 FPS = 8
 SLIDE_FRAMES = 12                                        # 1.5 s per part
 HOLD_S, END_S = 0.5, 1.5
@@ -30,17 +28,6 @@ def _flip(direction):
     return ("-" if direction[0] == "+" else "+") + direction[1]
 
 
-def _clear(solid, others, v):
-    """Slide (mm) along v after which the boxes no longer overlap, so nothing further on can be hit."""
-    if not others:
-        return 0.0
-    axis = next(i for i in range(3) if v[i])
-    box = solid.bounding_box()
-    if v[axis] > 0:
-        return max(0.0, max(o.bounding_box()[axis + 3] for o in others.values()) - box[axis])
-    return max(0.0, box[axis + 3] - min(o.bounding_box()[axis] for o in others.values()))
-
-
 def _path(part, solid, others, down, motion, lead):
     """(direction the part moves as it goes in, or None; where it starts, as an offset from its place)."""
     if part in motion:
@@ -49,11 +36,7 @@ def _path(part, solid, others, down, motion, lead):
         start = [0, 0, 0]
         start["xyz".index(m["axis"])] = sign * m["travel"]
         return ("-" if sign > 0 else "+") + m["axis"], tuple(start)
-    exits = {}
-    for name in ORDER:
-        far = _clear(solid, others, hold.DIRS[name])
-        if not far or hold.free_travel(solid, others, hold.DIRS[name], far) >= round(far, 3):
-            exits[name] = far
+    exits = hold.exits(solid, others)
     if not exits:
         return None, (0, 0, 0)
     out = _flip(down) if down and _flip(down) in exits else next(iter(exits))
@@ -93,11 +76,12 @@ def plan(folder):
         def completes(x, y):
             return x in placed and y in placed and not (x in before and y in before)
 
+        entry["consumables"] += [jobs.note(a["stock"][p]) for p in added if p in a["stock"]]
         entry["consumables"] += [f"glue: {x} to {y}" for x, y in a["glued"] if completes(x, y)]
         for m in mates:
             if not completes(m["a"], m["b"]):
                 continue
-            if m.get("join", style.get("join")) == "insert" and m["kind"] not in MOVING_FITS:
+            if m.get("join", style.get("join")) == "insert" and ("join" in m or m["kind"] not in fits.MOVING_FITS):
                 entry["tools"].append("soldering iron + insert tip")
             if m["kind"] == "snap":
                 entry["notes"].append("press until it clicks")

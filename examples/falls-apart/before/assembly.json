@@ -15,5 +15,10 @@
  "fixed": [
   "base.stl"
  ],
- "glued": []
+ "glued": [],
+ "stock": {
+  "pin.stl": {
+   "diameter": 1.75
+  }
+ }
 }

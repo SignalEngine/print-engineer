@@ -9,6 +9,8 @@ Min wall: WALL_SAMPLES surface points each cast a ray inward; a reading counts o
 OPPOSITE_DEG of opposite to the start face. WALL_THIN_COUNT or more counted readings under MIN_WALL_MM FAIL.
 Known limits: knife edges and wedges are NOT judged (their two faces are not opposite); a wall too small to catch
 WALL_THIN_COUNT samples is missed. Needs embreex (pip install embreex): without it every wall FAILs.
+Parts linked by a print-in-place or pivot-hold mate are one job (jobs.py): sliced as one mesh in place, row keyed
+"a.stl+b.stl", failing rows end with the job size; walls stay per part. Cut stock (assembly.json "stock") is a NOTE.
 Prints one line per part and per wall, writes <folder>/printable.json, exit 0 only if every part and wall passes."""
 import contextlib
 import json
@@ -26,7 +28,7 @@ sys.path.insert(0, os.path.dirname(HERE))
 import numpy as np  # noqa: E402
 import trimesh  # noqa: E402
 
-from print_engineer import bridges  # noqa: E402
+from print_engineer import bridges, jobs, support_spots  # noqa: E402
 
 SLICE_GATE = os.path.join(HERE, "slice_gate.py")
 VERIFY = os.path.join(HERE, "verify_model.py")
@@ -53,8 +55,8 @@ def _run(deadline, script, *args):
 
 
 def _result(reason, status="FAIL", support_blocks=None, bed_contact_mm2=None, bridge_max_mm=None,
-            support_blocks_bridges_free=None):
-    return {"status": status, "support_blocks": support_blocks, "bed_contact_mm2": bed_contact_mm2,
+            support_blocks_bridges_free=None, spots=None):
+    return {**({"support_spots": spots} if spots else {}), "status": status, "support_blocks": support_blocks, "bed_contact_mm2": bed_contact_mm2,
             "support_blocks_bridges_free": support_blocks_bridges_free, "bridge_max_mm": bridge_max_mm,
             "reason": reason}
 
@@ -64,15 +66,20 @@ def _oriented(path, up, out):
             and any(up)):
         raise ValueError('"up" must be 3 numbers, not all zero')
     mesh = trimesh.load(path, force="mesh")
-    mesh.apply_transform(trimesh.geometry.align_vectors([c / math.hypot(*up) for c in up], [0, 0, 1]))
+    rotation = trimesh.geometry.align_vectors([c / math.hypot(*up) for c in up], [0, 0, 1])
+    mesh.apply_transform(rotation)
     low, high = mesh.bounds
-    mesh.apply_translation([-(low[0] + high[0]) / 2, -(low[1] + high[1]) / 2, -low[2]])
+    shift = [-(low[0] + high[0]) / 2, -(low[1] + high[1]) / 2, -low[2]]
+    mesh.apply_translation(shift)
     mesh.export(out)
+    return rotation, shift
 
 
-def _slice(deadline, stl, why, *flags):
-    """The support block count, or None with the slicer fault appended to `why`."""
+def _slice(deadline, stl, why, *flags, spots=None):
+    """The support block count, or None with the slicer fault appended to `why`. `spots` collects the support spots."""
     code, out = _run(deadline, SLICE_GATE, stl, "--supports", "tree", *flags)
+    if spots is not None:
+        spots += support_spots.parse(out)
     found = re.search(r"^support feature blocks: (\d+)$", out, re.MULTILINE)
     if code != 0:
         why.append(f"slice_gate.py exit {code}: {' '.join(out.split())[-300:]}")
@@ -85,12 +92,12 @@ def check_part(path, entry, listed, profile=()):
     """`listed` is the declared reason when the part may have supports, else None. `profile` is slice_gate's
     --machine/--process/--filament arguments (printers.py); empty means its default."""
     blocks = free = bed = span = None
-    why = []
+    why, spots = [], []
     deadline = time.monotonic() + TIMEOUT_S      # one budget per part, for both scripts and the spans
     try:
         with tempfile.TemporaryDirectory() as work:
             stl = os.path.join(work, "part.stl")
-            _oriented(path, entry["up"], stl)
+            turn = _oriented(path, entry["up"], stl)
             found = re.search(r"bed contact: (\d+) mm\^2", _run(deadline, VERIFY, stl)[1])    # its exit code judges other things
             if not found:
                 why.append("verify_model.py gave no bed contact figure")
@@ -102,7 +109,7 @@ def check_part(path, entry, listed, profile=()):
             blocks = _slice(deadline, stl, why, *profile)
             judge = len(why) == faults and blocks > 0 and listed is None    # tree supports: is it only bridges?
             if judge:
-                free = _slice(deadline, stl, why, "--bridges-free", *profile)
+                free = _slice(deadline, stl, why, "--bridges-free", *profile, spots=spots)
                 judge = len(why) == faults
             if judge and free != 0:     # no spans: a badly turned large part needs about 12 GB to measure them
                 why.append(f"needs supports ({blocks} tree / {free} bridges-free blocks)")
@@ -124,7 +131,12 @@ def check_part(path, entry, listed, profile=()):
         why.append(f"timeout after {TIMEOUT_S} s")
     except Exception as e:  # fail closed
         why.append(f"{type(e).__name__}: {e}")
-    return _result("; ".join(why) if why else listed or "", "FAIL" if why else "PASS", blocks, bed, span, free)
+    try:
+        spots = support_spots.to_design(spots, *turn) if spots else None
+    except Exception as e:  # fail closed: a sliced file we cannot read back is not trusted
+        why.append(f"support spots: {type(e).__name__}: {e}")
+        spots = None
+    return _result("; ".join(why) if why else listed or "", "FAIL" if why else "PASS", blocks, bed, span, free, spots)
 
 
 def check_wall(path, seed=0):
@@ -172,7 +184,8 @@ def _declared(folder):
 
 
 def run(folder, profile=()):
-    results = {}
+    """Jobs (jobs.py) are sliced, parts are wall-checked. A cut-stock part is not printed: it is a NOTE."""
+    results, notes = {}, []
     try:
         data = _json(folder, "print.json")
         entries = data["parts"]
@@ -183,19 +196,33 @@ def run(folder, profile=()):
             if s["part"] not in entries or not isinstance(s["reason"], str) or not s["reason"].strip():
                 raise ValueError(f"a supports entry needs a part from \"parts\" and a reason: {s}")
             listed[s["part"]] = s["reason"]
+        cut = jobs.stock(folder)
+        todo = jobs.read(folder)
     except Exception as e:
         return {"status": "FAIL", "parts": {"print.json": _result(f"{type(e).__name__}: {e}")}}
+    notes = [f"{name}: {jobs.note(length)}, not printed" for name, length in cut.items()]
     try:
         for name in _declared(folder):
-            if name not in entries:
+            if name not in entries and name not in cut:
                 results[name] = _result("no entry in print.json")
     except Exception as e:
         results["mates.json/assembly.json"] = _result(f"{type(e).__name__}: {e}")
-    for name, entry in entries.items():
-        results[name] = check_part(os.path.join(folder, name), entry, listed.get(name), profile)
+    with tempfile.TemporaryDirectory() as work:
+        for job in todo:
+            if job["problem"]:
+                results[job["name"]] = _result(job["problem"])
+                continue
+            try:
+                path = jobs.stl(folder, job, work)
+                row = check_part(path, job["entry"], job["listed"], profile)
+                if row["status"] != "PASS" and job["joined"]:
+                    row["reason"] += jobs.size_text(path)
+            except Exception as e:  # fail closed
+                row = _result(f"{type(e).__name__}: {e}")
+            results[job["name"]] = row
     walls = {name: check_wall(os.path.join(folder, name)) for name in entries}
     status = "PASS" if all(r["status"] == "PASS" for r in [*results.values(), *walls.values()]) else "FAIL"
-    return {"status": status, "parts": results, "walls": walls}
+    return {"status": status, "parts": results, "walls": walls, "notes": notes}
 
 
 def input_error(folder):
@@ -225,9 +252,13 @@ def main(folder, printer=None):
     for name, r in result["parts"].items():
         print(f"{r['status']} {name} support_blocks={r['support_blocks']} bed_contact={r['bed_contact_mm2']} mm2 "
               f"{r['reason']}".rstrip())
+        for line in support_spots.lines(name, r):
+            print(line)
     for name, w in result.get("walls", {}).items():
         print(f"{w['status']} wall {name} thin={w['thin_count']} min={w['min_mm']} at {w['min_xyz']} "
               f"counted={w['counted']} no_hit={w['no_hit']} {w['why']}".rstrip())
+    for line in result.get("notes", []):
+        print(f"NOTE {line}")
     with open(os.path.join(folder, "printable.json"), "w", encoding="utf-8") as f:
         json.dump(result, f, indent=1)
     print(f"{result['status']}: {sum(r['status'] == 'PASS' for r in result['parts'].values())}/{len(result['parts'])} "

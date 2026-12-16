@@ -18,6 +18,8 @@ Tools: none
 
 Tools: none
 
+Consumables: cut 5.0 mm of 1.75 mm filament
+
 ## Step 3
 
 ![Step 3](step-3.png)

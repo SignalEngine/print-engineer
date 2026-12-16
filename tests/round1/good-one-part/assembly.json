@@ -1,0 +1,12 @@
+{
+ "steps": [
+  {
+   "add": [
+    "cable_clip.stl"
+   ]
+  }
+ ],
+ "fixed": [
+  "cable_clip.stl"
+ ]
+}

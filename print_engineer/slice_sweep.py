@@ -20,6 +20,7 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 import trimesh
 
+from print_engineer import jobs as jobslib
 from print_engineer import printable
 
 FLAT_FACES = 3
@@ -267,9 +268,19 @@ def main(folder, part=None, printer=None):
     except Exception as e:
         print(f"usage error: print.json: {type(e).__name__}: {e}", file=sys.stderr)
         return 2
-    if part is not None and part not in entries:
-        print(f"usage error: {part} is not in print.json", file=sys.stderr)
+    try:
+        cut = jobslib.stock(folder)
+        todo = {j["name"]: j for j in jobslib.read(folder)}
+    except ValueError as e:
+        print(f"usage error: {e}", file=sys.stderr)
         return 2
+    if part is not None and part not in todo:
+        joined = next((n for n in todo if part in todo[n]["members"]), None)
+        print(f"usage error: {part} prints in the job {joined}: use --part {joined}" if joined
+              else f"usage error: {part} is not in print.json", file=sys.stderr)
+        return 2
+    for name, length in cut.items():
+        print(f"NOTE {name}: {jobslib.note(length)}, not printed", flush=True)
 
     saved = os.path.join(folder, "sweep.json")
     try:
@@ -293,10 +304,17 @@ def main(folder, part=None, printer=None):
                     return 2
                 result["parts"] = old["parts"]
             failed = False
-            with ThreadPoolExecutor(jobs(os.cpu_count() or 1)) as pool:
-                for name in [part] if part is not None else list(entries):
-                    swept = sweep_part(os.path.join(folder, name), entries[name], pool, profile)
-                    swept["print_json_supports_reason"] = notes.get(name)
+            with ThreadPoolExecutor(jobs(os.cpu_count() or 1)) as pool, tempfile.TemporaryDirectory() as joined_dir:
+                for name in [part] if part is not None else list(todo):
+                    job = todo[name]
+                    if job["problem"]:
+                        swept = {"rows": [_row(None, "none", INFILL, job["problem"])], "winner": None, "infill_rows": []}
+                    else:
+                        try:
+                            swept = sweep_part(jobslib.stl(folder, job, joined_dir), job["entry"], pool, profile)
+                        except Exception as e:      # a joined member that cannot be read
+                            swept = {"rows": [_row(None, "none", INFILL, f"{name}: {e}")], "winner": None, "infill_rows": []}
+                    swept["print_json_supports_reason"] = job["listed"]
                     result["parts"][name] = swept
                     if swept["winner"] is None:
                         failed = True

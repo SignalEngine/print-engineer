@@ -1,0 +1,25 @@
+{
+ "steps": [
+  {
+   "add": [
+    "panel.stl",
+    "leg.stl"
+   ],
+   "down": "-z"
+  },
+  {
+   "add": [
+    "shelf.stl"
+   ]
+  }
+ ],
+ "fixed": [
+  "panel.stl"
+ ],
+ "glued": [
+  [
+   "shelf.stl",
+   "panel.stl"
+  ]
+ ]
+}

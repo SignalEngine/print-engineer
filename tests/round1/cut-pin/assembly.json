@@ -1,0 +1,36 @@
+{
+ "steps": [
+  {
+   "add": [
+    "base.stl"
+   ],
+   "down": "-z"
+  },
+  {
+   "add": [
+    "lid.stl"
+   ],
+   "down": "-z"
+  },
+  {
+   "add": [
+    "pin.stl"
+   ],
+   "down": "-x"
+  },
+  {
+   "add": [
+    "cap.stl"
+   ]
+  }
+ ],
+ "fixed": [
+  "base.stl"
+ ],
+ "glued": [
+  [
+   "base.stl",
+   "cap.stl"
+  ]
+ ]
+}

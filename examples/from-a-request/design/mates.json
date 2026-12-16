@@ -1,0 +1,26 @@
+[
+ {
+  "a": "pin.stl",
+  "b": "box.stl",
+  "kind": "rotate",
+  "material": "PLA"
+ },
+ {
+  "a": "pin.stl",
+  "b": "lid.stl",
+  "kind": "rotate",
+  "material": "PLA"
+ },
+ {
+  "a": "box.stl",
+  "b": "lid.stl",
+  "kind": "rotate",
+  "material": "PLA"
+ },
+ {
+  "a": "plug.stl",
+  "b": "box.stl",
+  "kind": "glue",
+  "material": "PLA"
+ }
+]

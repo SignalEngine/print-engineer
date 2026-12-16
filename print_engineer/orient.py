@@ -6,7 +6,7 @@ import sys
 
 import trimesh
 
-from print_engineer import printable, printers
+from print_engineer import jobs, printable, printers
 
 POSES = (("+z", [0, 0, 1]), ("-z", [0, 0, -1]), ("+x", [1, 0, 0]),
          ("-x", [-1, 0, 0]), ("+y", [0, 1, 0]), ("-y", [0, -1, 0]))
@@ -45,6 +45,14 @@ def main(path, printer=None, write=False):
     try:
         if not os.path.isfile(path):
             raise printers.SetupError(f"{path}: no such file")
+        name = os.path.basename(path)
+        try:
+            group = next((g for g in jobs.joined(os.path.dirname(os.path.abspath(path))) if name in g), None)
+        except ValueError:
+            group = None        # mates.json is judged by check, not here
+        if group:
+            raise printers.SetupError(f"{name} prints joined in the job {'+'.join(group)}: orient does not guess, "
+                                      "set its up in print.json by hand")
         try:
             if write:       # fail before six slices, not after them
                 target = os.path.join(os.path.dirname(os.path.abspath(path)), "print.json")

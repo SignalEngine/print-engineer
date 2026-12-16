@@ -1,22 +1,24 @@
 == before
-FAIL torso.stl~drawer.stl slide/PLA gap=0.3 tight=0.2 loose=0.791 limits=[0.05, 0.4] (FDM design rules: free sliding fit 0.25-0.3 per side)
+FAIL torso.stl~drawer.stl slide/PLA gap=0.3 tight=0.2 loose=0.791 limits=[0.05, 0.45] (FDM design rules: free sliding fit 0.25-0.3 per side) loosest along y - it moves more along y (0.691) than along x (0.3)
 PASS torso.stl~foot_r.stl glue/PLA gap=0.0 tight=0.05 loose=0.25 limits=[0.0, 0.3] (design value: glued joins 0.15 per side)
 PASS torso.stl~foot_l.stl glue/PLA gap=0.0 tight=0.05 loose=0.25 limits=[0.0, 0.3] (design value: glued joins 0.15 per side)
 PASS foot_r.stl~lid_r0.stl glue/PLA gap=0.15 tight=0.05 loose=0.25 limits=[0.0, 0.3] (design value: glued joins 0.15 per side)
 PASS foot_r.stl~lid_r1.stl glue/PLA gap=0.15 tight=0.05 loose=0.25 limits=[0.0, 0.3] (design value: glued joins 0.15 per side)
 PASS foot_l.stl~lid_l0.stl glue/PLA gap=0.15 tight=0.05 loose=0.25 limits=[0.0, 0.3] (design value: glued joins 0.15 per side)
 PASS foot_l.stl~lid_l1.stl glue/PLA gap=0.15 tight=0.05 loose=0.25 limits=[0.0, 0.3] (design value: glued joins 0.15 per side)
+NOTE entry step=4 drawer.stl goes in past its own stop: not checked
 PASS sweep drawer.stl worst_at=1.25 depth=0.2 strain=0.18% limit=1.0%
-FAIL: 6/7 checks passed, 0/12 hold rows failed, 0/0 chains failed, 0/1 sweep rows failed
+FAIL: 6/7 checks passed, 0/12 hold rows failed, 0/8 entry rows failed, 0/0 chains failed, 0/1 sweep rows failed
 exit 1
 == after
-PASS torso.stl~drawer.stl slide/PLA gap=0.07 tight=0.141 loose=0.4 limits=[0.05, 0.4] (FDM design rules: free sliding fit 0.25-0.3 per side)
+PASS torso.stl~drawer.stl slide/PLA gap=0.07 tight=0.141 loose=0.4 limits=[0.05, 0.45] (FDM design rules: free sliding fit 0.25-0.3 per side)
 PASS torso.stl~foot_r.stl glue/PLA gap=0.0 tight=0.05 loose=0.25 limits=[0.0, 0.3] (design value: glued joins 0.15 per side)
 PASS torso.stl~foot_l.stl glue/PLA gap=0.0 tight=0.05 loose=0.25 limits=[0.0, 0.3] (design value: glued joins 0.15 per side)
 PASS foot_r.stl~lid_r0.stl glue/PLA gap=0.15 tight=0.05 loose=0.25 limits=[0.0, 0.3] (design value: glued joins 0.15 per side)
 PASS foot_r.stl~lid_r1.stl glue/PLA gap=0.15 tight=0.05 loose=0.25 limits=[0.0, 0.3] (design value: glued joins 0.15 per side)
 PASS foot_l.stl~lid_l0.stl glue/PLA gap=0.15 tight=0.05 loose=0.25 limits=[0.0, 0.3] (design value: glued joins 0.15 per side)
 PASS foot_l.stl~lid_l1.stl glue/PLA gap=0.15 tight=0.05 loose=0.25 limits=[0.0, 0.3] (design value: glued joins 0.15 per side)
+NOTE entry step=4 drawer.stl goes in past its own stop: not checked
 PASS sweep drawer.stl worst_at=0.25 depth=0.2 strain=0.18% limit=1.0%
-PASS: 7/7 checks passed, 0/12 hold rows failed, 0/0 chains failed, 0/1 sweep rows failed
+PASS: 7/7 checks passed, 0/12 hold rows failed, 0/8 entry rows failed, 0/0 chains failed, 0/1 sweep rows failed
 exit 0

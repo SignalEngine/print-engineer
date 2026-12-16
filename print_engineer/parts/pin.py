@@ -30,4 +30,4 @@ def build(params):
     steps += [{"add": ["pin.stl"], "down": "-z"}, {"add": [blockers[1]]}]
     return {"solids": {"pin": mesh(rod(FILAMENT_D / 2))}, "cutter": mesh(rod(FILAMENT_D / 2 + p["gap"], END_ROOM)),
             "mates": [{"a": "pin.stl", "b": bore, "kind": "rotate", "material": "PETG-CF"}],
-            "assembly": steps, "fixed": [bore], "glued": []}
+            "assembly": steps, "fixed": [bore], "glued": [], "stock": {"pin.stl": {"diameter": FILAMENT_D}}}

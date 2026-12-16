@@ -1,6 +1,7 @@
 # print-engineer
 
-You draw the parts. print-engineer checks they fit, hold, move and print, then writes the build guide.
+Describe a part to Claude, or draw it in any CAD. print-engineer checks the parts fit, hold, move and print, then writes
+the build guide.
 
 Lid too tight? Clip falls out? Needs supports you did not expect? It finds out before you print.
 
@@ -12,7 +13,9 @@ You change the part in CAD; print-engineer checks it again. Play = how far the c
 
 - Checks fit at printed size, not CAD size, for every joint.
 - Checks no part can slide or fall out, also with the covers off.
-- Finds the best way up for each part and counts real slicer supports.
+- Checks every part has a straight way in, in build order.
+- A length of 1.75 mm filament cut for a pin is declared as `stock` in `assembly.json`: it is checked, held and swept, never printed.
+- Finds the best way up for each part and counts real slicer supports. Parts that print joined (print-in-place, pivot-hold) are sliced and exported as one job.
 - Gives you ready-made clips, pins and dovetails to add to your design.
 - Writes an assembly guide with pictures and an animation, and opens a 3D viewer.
 
@@ -39,16 +42,18 @@ Ubuntu: `sudo apt install python3.12 python3.12-venv`) and run `PYTHON=python3.1
 The first FAIL is on purpose: it is the broken drawer. The last lines are:
 
 ```
-FAIL torso.stl~drawer.stl slide/PLA gap=0.3 tight=0.2 loose=0.791 limits=[0.05, 0.4] (FDM design rules: free sliding fit 0.25-0.3 per side)
-FAIL: 6/7 checks passed, 0/12 hold rows failed, 0/0 chains failed, 0/1 sweep rows failed
+FAIL torso.stl~drawer.stl slide/PLA gap=0.3 tight=0.2 loose=0.791 limits=[0.05, 0.45] (FDM design rules: free sliding fit 0.25-0.3 per side) loosest along y - it moves more along y (0.691) than along x (0.3)
+FAIL: 6/7 checks passed, 0/12 hold rows failed, 0/8 entry rows failed, 0/0 chains failed, 0/1 sweep rows failed
 exit 1
 == after
-PASS: 7/7 checks passed, 0/12 hold rows failed, 0/0 chains failed, 0/1 sweep rows failed
+PASS: 7/7 checks passed, 0/12 hold rows failed, 0/8 entry rows failed, 0/0 chains failed, 0/1 sweep rows failed
 exit 0
 ```
 
 In the summary line, hold rows are pushes of 1 mm on each part that is not fixed: down at a middle build step, all six
-directions at the last step and with covers off. Chains are the stacked-play limits in `assembly.json`. Sweep rows are
+directions at the last step and with covers off. Entry rows are one per part: it must slide in straight along
++-x, +-y or +-z past the parts placed before it. A part that goes in by a tilt or by two moves fails this check (known limit).
+Chains are the stacked-play limits in `assembly.json`. Sweep rows are
 the moving parts slid through their travel.
 
 `gap` is the smallest CAD gap. `tight` and `loose` are the smallest and largest gap per side after printing: the
@@ -56,9 +61,13 @@ part's play each way (or the gap, if it is not trapped) minus and plus the print
 
 If something fails: `.venv/bin/print-engineer doctor`
 
-It does not draw parts. Any CAD tool, or Claude, draws them. [Now try your own part](#use-it-on-your-design).
+The checks take parts from any CAD tool, or Claude draws them for you. [Now try your own part](#use-it-on-your-design).
 
 ## Use it on your design
+
+No parts yet? Ask Claude Code to draw them: the skill's
+[Draw it](skills/print-engineer/SKILL.md#draw-it-when-there-are-no-parts-yet) step draws them in build123d with gaps
+from the fit table, then checks them as below.
 
 The fit and hold checks need only the install above. Supports, walls and best way up also need OrcaSlicer
 (see [Install](#install)). The check takes about 5 seconds, plus your export time.
@@ -99,14 +108,16 @@ The fit and hold checks need only the install above. Supports, walls and best wa
    `print-engineer probe <folder>` reports what is already there and what each part can still move.
 7. FAIL: fix the part in CAD, re-export, and ask Claude to check again. What to change:
    - fit: set the gap to the [fit table](#after-a-fail) value.
-   - hold: add a part, glue or a catch that blocks the named direction.
-   - supports: run `print-engineer orient <part.stl> --write`, or reshape the overhang.
+   - hold: the row says why (`free for at least 3 mm`, or `stops only after N mm at <part>`, and `held in: ...`). Add a part, glue or a catch that blocks the named direction. If a removable part cannot come out,
+     clear the obstruction along its opening direction.
+   - supports: `printable` prints `SUPPORT` lines (also `"support_spots"` in `printable.json`) that say where. Run
+     `print-engineer orient <part.stl> --write`, or reshape the overhang there.
    - wall: make it thicker than the printed minimum.
    - no fit row: a line ending in `(no fit row for (slide, PETG))` (`probe` says "no fit row: print a test piece
      first") means the table has no measured gap for that joint and material yet. Print a small test piece of that
      joint at 2-3 gaps, keep the one that works, and add a row to `print_engineer/fits.py` with that print as its
      source, for example
-     `Row("slide", "PETG", 0.30, 0.40, "my test piece 2026-12-10: 0.30 slides, 0.20 jams", "a1"),`
+     `Row("slide", "PETG", 0.30, 0.45, "my test piece 2026-12-10: 0.30 slides, 0.20 jams", "a1"),`
      (kind, material, gap per side, loose limit, source, rank).
      `a1` is the rank for your own test print, on any printer.
 
@@ -164,6 +175,7 @@ The fit values are per-side gaps from the table. If a print still comes out tigh
 ![A pin lifts out of its hole when nothing holds it; with the part above glued on, it stays put](docs/images/hold.gif)
 
 Every part is pushed in six directions, at the last step and with covers removed.
+A part whose `motion` entry says `"removable": true` must be able to leave: it slides past its declared travel and on clear of the fixed body (a NOTE row; other moving parts in the way are not checked); it must stop within 1 mm in the closing direction.
 
 Why: a test piece fell apart in the hand. Its parts were held only by the cover.
 
@@ -194,6 +206,31 @@ Flat face 1 is the top of the lid, so the lid prints upside down (`up [0, 0, -1]
 The winner is then sliced again at 15, 25 and 40 % infill. For the lid that gives 4.7 g, 4.9 g and 5.2 g, and
 0.25 h, 0.25 h and 0.26 h. You pick the infill. A winner with supports is only a proposal: approve the support first.
 
+Export editable OrcaSlicer project plates after reviewing the selected settings:
+
+```
+print-engineer export <folder> [--printer "Prusa MK4"] [--orca /path/to/orca-slicer]
+```
+
+This writes one project per printed part to `<folder>/print-projects/plate-001.3mf`, and so on. It uses each part's
+saved `sweep.json` winner (the profile label must match exactly), or `print.json` orientation/infill with supports off
+when no sweep exists. Running export with a supported winner approves that support style for the generated editable
+project; it does not slice G-code or send a print job. If the mesh, print settings, or custom preset changes, run `slice-sweep` again before
+exporting. A project created by export is ready for inspection in OrcaSlicer, not a print authorization. Re-export moves the previous project set to a numbered `print-projects-previous-NNN` folder.
+
+Run the whole post-drawing workflow with one command:
+
+```
+print-engineer finish <folder> [--printer "Prusa MK4"] [--orca /path/to/orca-slicer]
+```
+
+It runs check, look, printable, slice-sweep, export, guide and view in order, and stops at the first failed stage. Stage
+markers describe the current run; files from an earlier run may still be there. `finish` needs `"around"` in `print-engineer.json`: `[]`, or the registered parts and sized objects the design sits around (exit 2 with one line otherwise; `check` alone does not need it). A passing `finish` ends with `LOOK: open <folder>/look.png`: open it before naming any feature of the design. Starting `finish` manually approves
+the saved supported sweep winners for the generated editable projects. It exports G-code-free projects and sends no print job.
+Finish needs assembly steps for the guide and viewer. Use one run per design folder, including standalone commands
+that write its reports. Use separate design folders when running simultaneously.
+Use the stages in `sweep.md` to review each part's selected supports before inspecting the projects in OrcaSlicer.
+
 ## Ready-made clips, pins and dovetails to add to your design
 
 The parts are Python functions in `print_engineer/parts/`, built with manifold3d. Each `build(params)` returns the
@@ -209,7 +246,7 @@ solids and the `mates.json` and `assembly.json` rows that check them. To export 
 |---|---|
 | `cable_channel` | A U base and a lid whose side walls flex over the base ridges and hook under them. |
 | `catch` | An H clip in a blind socket: pushed in, pulled out by hand. Hand-tested on a Bambu Lab A1. |
-| `cradle` | An open pocket for a bought board, held in by your cover. The plug's space is cut out. |
+| `cradle` | An open pocket for a bought board, held in by your cover. The plug's space is cut out. Pass `"folder"` (the design folder) to find a part kept there. |
 | `dovetail` | A sliding dovetail: slot in the base, tongue on the rail. You choose the gap; none is proven yet. |
 | `glue_key` | Pegs and sockets that line up a glued joint, so the part only fits one way round. |
 | `pin` | A length of 1.75 mm filament as a pin, trapped by the parts on both ends. |
@@ -223,16 +260,23 @@ solids and the `mates.json` and `assembly.json` rows that check them. To export 
 | `print-engineer printable <folder>` | slices every part (needs OrcaSlicer) |
 | `print-engineer orient <part.stl>` | ranks six ways up; `--write` saves the best |
 | `print-engineer slice-sweep <folder>` | slices each part several ways up, with and without supports, then at 15, 25 and 40 % infill; writes `sweep.md` |
+| `print-engineer export <folder> [--printer ...] [--orca ...]` | writes one editable OrcaSlicer 3MF project per printed part (needs OrcaSlicer) |
+| `print-engineer finish <folder> [--printer ...] [--orca ...]` | runs all seven post-drawing stages; stops at the first failure |
+| `print-engineer look <folder>` | writes `look.png`: the assembly and each printed part from several sides, one `LOOK row R column C` line per tile (needs f3d and ffmpeg) |
 | `print-engineer guide <folder>` | writes assembly steps and an animation (needs f3d and ffmpeg) |
 | `print-engineer probe <folder>` | reports meshes, joints and free directions |
+| `print-engineer bought add <name> --size X Y Z --source {datasheet,step,caliper} --ref <text> [--keepout NAME X Y Z OX OY OZ] [--folder DIR]` | adds a sourced or measured part to your user registry, or with `--folder` to `DIR/bought-parts.json`, kept with the design and read by every check of that folder |
 | `print-engineer view <folder>` | writes an animated `view.glb` and prints a viewer link |
 | `print-engineer doctor` | says which tools are installed |
 
 The program is `.venv/bin/print-engineer`. Exit code 0 is a pass, 1 is a failed check, 2 is a setup or input problem.
 
+Big or new requests need research before drawing: find five proven designs, choose from 2-3 approaches with the user, and record sourced part sizes and calculations. The skill's `references/research.md` has the steps and a project record template. Add a measured or documented bought part with `print-engineer bought add motor --size 20 10 5 --source datasheet --ref "<datasheet URL>"`; user parts are stored in your config folder and never change the shipped registry.
+
 ## Examples
 
 Each folder has a broken design (`before`), a fixed one (`after`) and the exact output (`expected.txt`).
+`from-a-request` is different: one design the skill drew from a typed request, with its print projects ([its README](examples/from-a-request/README.md)).
 Red marks the part that fails.
 
 ### A drawer that rattles
@@ -241,15 +285,15 @@ Red marks the part that fails.
 |---|---|
 | ![drawer, failing](docs/images/drawer-rattle-before.png) | ![drawer, passing](docs/images/drawer-rattle-after.png) |
 
-The click pocket is too long, so the closed drawer has 0.79 mm of play. The limit is 0.40 mm.
+The click pocket is too long, so the closed drawer has 0.79 mm of play. The limit is 0.45 mm.
 
 ```
 == before
-FAIL torso.stl~drawer.stl slide/PLA gap=0.3 tight=0.2 loose=0.791 limits=[0.05, 0.4] (FDM design rules: free sliding fit 0.25-0.3 per side)
-FAIL: 6/7 checks passed, 0/12 hold rows failed, 0/0 chains failed, 0/1 sweep rows failed
+FAIL torso.stl~drawer.stl slide/PLA gap=0.3 tight=0.2 loose=0.791 limits=[0.05, 0.45] (FDM design rules: free sliding fit 0.25-0.3 per side) loosest along y - it moves more along y (0.691) than along x (0.3)
+FAIL: 6/7 checks passed, 0/12 hold rows failed, 0/8 entry rows failed, 0/0 chains failed, 0/1 sweep rows failed
 exit 1
 == after
-PASS: 7/7 checks passed, 0/12 hold rows failed, 0/0 chains failed, 0/1 sweep rows failed
+PASS: 7/7 checks passed, 0/12 hold rows failed, 0/8 entry rows failed, 0/0 chains failed, 0/1 sweep rows failed
 exit 0
 ```
 
@@ -257,26 +301,28 @@ exit 0
 
 ```
 == before
-FAIL torso.stl~drawer.stl slide/PLA gap=0.3 tight=0.2 loose=0.791 limits=[0.05, 0.4] (FDM design rules: free sliding fit 0.25-0.3 per side)
+FAIL torso.stl~drawer.stl slide/PLA gap=0.3 tight=0.2 loose=0.791 limits=[0.05, 0.45] (FDM design rules: free sliding fit 0.25-0.3 per side) loosest along y - it moves more along y (0.691) than along x (0.3)
 PASS torso.stl~foot_r.stl glue/PLA gap=0.0 tight=0.05 loose=0.25 limits=[0.0, 0.3] (design value: glued joins 0.15 per side)
 PASS torso.stl~foot_l.stl glue/PLA gap=0.0 tight=0.05 loose=0.25 limits=[0.0, 0.3] (design value: glued joins 0.15 per side)
 PASS foot_r.stl~lid_r0.stl glue/PLA gap=0.15 tight=0.05 loose=0.25 limits=[0.0, 0.3] (design value: glued joins 0.15 per side)
 PASS foot_r.stl~lid_r1.stl glue/PLA gap=0.15 tight=0.05 loose=0.25 limits=[0.0, 0.3] (design value: glued joins 0.15 per side)
 PASS foot_l.stl~lid_l0.stl glue/PLA gap=0.15 tight=0.05 loose=0.25 limits=[0.0, 0.3] (design value: glued joins 0.15 per side)
 PASS foot_l.stl~lid_l1.stl glue/PLA gap=0.15 tight=0.05 loose=0.25 limits=[0.0, 0.3] (design value: glued joins 0.15 per side)
+NOTE entry step=4 drawer.stl goes in past its own stop: not checked
 PASS sweep drawer.stl worst_at=1.25 depth=0.2 strain=0.18% limit=1.0%
-FAIL: 6/7 checks passed, 0/12 hold rows failed, 0/0 chains failed, 0/1 sweep rows failed
+FAIL: 6/7 checks passed, 0/12 hold rows failed, 0/8 entry rows failed, 0/0 chains failed, 0/1 sweep rows failed
 exit 1
 == after
-PASS torso.stl~drawer.stl slide/PLA gap=0.07 tight=0.141 loose=0.4 limits=[0.05, 0.4] (FDM design rules: free sliding fit 0.25-0.3 per side)
+PASS torso.stl~drawer.stl slide/PLA gap=0.07 tight=0.141 loose=0.4 limits=[0.05, 0.45] (FDM design rules: free sliding fit 0.25-0.3 per side)
 PASS torso.stl~foot_r.stl glue/PLA gap=0.0 tight=0.05 loose=0.25 limits=[0.0, 0.3] (design value: glued joins 0.15 per side)
 PASS torso.stl~foot_l.stl glue/PLA gap=0.0 tight=0.05 loose=0.25 limits=[0.0, 0.3] (design value: glued joins 0.15 per side)
 PASS foot_r.stl~lid_r0.stl glue/PLA gap=0.15 tight=0.05 loose=0.25 limits=[0.0, 0.3] (design value: glued joins 0.15 per side)
 PASS foot_r.stl~lid_r1.stl glue/PLA gap=0.15 tight=0.05 loose=0.25 limits=[0.0, 0.3] (design value: glued joins 0.15 per side)
 PASS foot_l.stl~lid_l0.stl glue/PLA gap=0.15 tight=0.05 loose=0.25 limits=[0.0, 0.3] (design value: glued joins 0.15 per side)
 PASS foot_l.stl~lid_l1.stl glue/PLA gap=0.15 tight=0.05 loose=0.25 limits=[0.0, 0.3] (design value: glued joins 0.15 per side)
+NOTE entry step=4 drawer.stl goes in past its own stop: not checked
 PASS sweep drawer.stl worst_at=0.25 depth=0.2 strain=0.18% limit=1.0%
-PASS: 7/7 checks passed, 0/12 hold rows failed, 0/0 chains failed, 0/1 sweep rows failed
+PASS: 7/7 checks passed, 0/12 hold rows failed, 0/8 entry rows failed, 0/0 chains failed, 0/1 sweep rows failed
 exit 0
 ```
 
@@ -292,8 +338,8 @@ The pin sits in a blind hole. Without the part glued on top, it falls out.
 
 ```
 == before
-FAIL hold step=2 pin.stl +z travel=None held_by=[]
-FAIL hold step=covers_off pin.stl +z travel=None held_by=[]
+FAIL hold step=2 pin.stl +z travel=None held_by=[] free for at least 3 mm
+FAIL hold step=covers_off pin.stl +z travel=None held_by=[] free for at least 3 mm
 FAIL: 1/1 checks passed, 2/12 hold rows failed, 0/0 chains failed, 0/0 sweep rows failed
 exit 1
 == after
@@ -305,15 +351,15 @@ exit 0
 
 ```
 == before
-PASS pin.stl~base.stl rotate/PETG-CF gap=0.275 tight=0.175 loose=0.375 limits=[0.05, 0.4] (A1 test strip 2026-12-03: 2.3 hole for a 1.75 filament pin (2.0 seized))
-FAIL hold step=2 pin.stl +z travel=None held_by=[]
-FAIL hold step=covers_off pin.stl +z travel=None held_by=[]
-FAIL: 1/1 checks passed, 2/12 hold rows failed, 0/0 chains failed, 0/0 sweep rows failed
+PASS pin.stl~base.stl rotate/PETG-CF gap=0.275 tight=0.175 loose=0.375 limits=[0.05, 0.45] (A1 test strip 2026-12-03: 2.3 hole for a 1.75 filament pin (2.0 seized))
+FAIL hold step=2 pin.stl +z travel=None held_by=[] free for at least 3 mm
+FAIL hold step=covers_off pin.stl +z travel=None held_by=[] free for at least 3 mm
+FAIL: 1/1 checks passed, 2/12 hold rows failed, 0/2 entry rows failed, 0/0 chains failed, 0/0 sweep rows failed
 exit 1
 == after
-PASS pin.stl~base.stl rotate/PETG-CF gap=0.275 tight=0.175 loose=0.375 limits=[0.05, 0.4] (A1 test strip 2026-12-03: 2.3 hole for a 1.75 filament pin (2.0 seized))
+PASS pin.stl~base.stl rotate/PETG-CF gap=0.275 tight=0.175 loose=0.375 limits=[0.05, 0.45] (A1 test strip 2026-12-03: 2.3 hole for a 1.75 filament pin (2.0 seized))
 PASS part.stl~base.stl glue/PLA gap=0.0 tight=0.05 loose=0.25 limits=[0.0, 0.3] (design value: glued joins 0.15 per side)
-PASS: 2/2 checks passed, 0/13 hold rows failed, 0/0 chains failed, 0/0 sweep rows failed
+PASS: 2/2 checks passed, 0/13 hold rows failed, 0/3 entry rows failed, 0/0 chains failed, 0/0 sweep rows failed
 exit 0
 ```
 
@@ -329,11 +375,11 @@ The broken lid is 0.28 mm too wide on each side. The fixed lid uses the 0.3 mm s
 
 ```
 == before
-FAIL box.stl~lid.stl slide/PLA gap=0.0 tight=-0.08 loose=0.25 limits=[0.05, 0.4] (FDM design rules: free sliding fit 0.25-0.3 per side)
-FAIL: 0/1 checks passed, 0/12 hold rows failed, 0/0 chains failed, 0/1 sweep rows failed
+FAIL box.stl~lid.stl slide/PLA gap=0.0 tight=-0.08 loose=0.25 limits=[0.05, 0.45] (FDM design rules: free sliding fit 0.25-0.3 per side)
+FAIL: 0/1 checks passed, 0/12 hold rows failed, 0/2 entry rows failed, 0/0 chains failed, 0/1 sweep rows failed
 exit 1
 == after
-PASS: 1/1 checks passed, 0/12 hold rows failed, 0/0 chains failed, 0/1 sweep rows failed
+PASS: 1/1 checks passed, 0/12 hold rows failed, 0/2 entry rows failed, 0/0 chains failed, 0/1 sweep rows failed
 exit 0
 ```
 
@@ -341,14 +387,16 @@ exit 0
 
 ```
 == before
-FAIL box.stl~lid.stl slide/PLA gap=0.0 tight=-0.08 loose=0.25 limits=[0.05, 0.4] (FDM design rules: free sliding fit 0.25-0.3 per side)
+FAIL box.stl~lid.stl slide/PLA gap=0.0 tight=-0.08 loose=0.25 limits=[0.05, 0.45] (FDM design rules: free sliding fit 0.25-0.3 per side)
+NOTE entry step=2 lid.stl goes in past its own stop: not checked
 PASS sweep lid.stl worst_at=None depth=None strain=None% limit=None%
-FAIL: 0/1 checks passed, 0/12 hold rows failed, 0/0 chains failed, 0/1 sweep rows failed
+FAIL: 0/1 checks passed, 0/12 hold rows failed, 0/2 entry rows failed, 0/0 chains failed, 0/1 sweep rows failed
 exit 1
 == after
-PASS box.stl~lid.stl slide/PLA gap=0.198 tight=0.19 loose=0.39 limits=[0.05, 0.4] (FDM design rules: free sliding fit 0.25-0.3 per side)
+PASS box.stl~lid.stl slide/PLA gap=0.198 tight=0.19 loose=0.39 limits=[0.05, 0.45] (FDM design rules: free sliding fit 0.25-0.3 per side)
+NOTE entry step=2 lid.stl goes in past its own stop: not checked
 PASS sweep lid.stl worst_at=None depth=None strain=None% limit=None%
-PASS: 1/1 checks passed, 0/12 hold rows failed, 0/0 chains failed, 0/1 sweep rows failed
+PASS: 1/1 checks passed, 0/12 hold rows failed, 0/2 entry rows failed, 0/0 chains failed, 0/1 sweep rows failed
 exit 0
 ```
 
@@ -387,6 +435,22 @@ print.json: {"lid.stl": {"up": [0, 0, -1]}}
 
 `--printer "Prusa MK4"` (a name from OrcaSlicer's catalog) or `--printer my-project.3mf` slices for your printer.
 Without it the slice is for a Bambu Lab A1 with generic PLA.
+
+### From a request to a print
+
+A user typed "a pin hinge box with a captive pin", then answered the skill's questions. The skill drew the box, lid and glued plug in build123d, used a cut piece of filament as the pin, and passed `finish` on its third draft. The folder holds the request, the design code, the print projects for a Bambu Lab A1 and the assembly guide ([its README](examples/from-a-request/README.md)).
+
+```
+bash examples/from-a-request/run.sh
+```
+```
+PASS pin.stl~box.stl rotate/PLA gap=0.3 tight=0.2 loose=0.4 limits=[0.05, 0.45] (FDM mechanism rules: printed shaft in hole 0.25-0.3 per side)
+PASS pin.stl~lid.stl rotate/PLA gap=0.3 tight=0.2 loose=0.4 limits=[0.05, 0.45] (FDM mechanism rules: printed shaft in hole 0.25-0.3 per side)
+PASS box.stl~lid.stl rotate/PLA gap=0.3 tight=0.2 loose=0.4 limits=[0.05, 0.45] (FDM mechanism rules: printed shaft in hole 0.25-0.3 per side)
+PASS plug.stl~box.stl glue/PLA gap=0.0 tight=0.05 loose=0.25 limits=[0.0, 0.3] (design value: glued joins 0.15 per side)
+PASS: 4/4 checks passed, 0/27 hold rows failed, 0/4 entry rows failed, 0/0 chains failed, 0/0 sweep rows failed
+exit 0
+```
 
 ## Install
 
@@ -464,6 +528,8 @@ The tests also validate the viewer file:
 | `DISPLAY` | set by your desktop | without it on Linux, pictures run under `xvfb-run` |
 | `PE` | `.venv/bin/print-engineer` | the program the example `run.sh` scripts call |
 | `PYTHON` | `python3` | the Python `install.sh` checks and makes `.venv` with |
+| `XDG_CONFIG_HOME` | `~/.config` | the base config folder for the user bought-part registry |
+| `PRINT_ENGINEER_BOUGHT` | unset | overrides the user bought-part registry file path, mainly for tests |
 
 Flatpak OrcaSlicer is not supported.
 
@@ -539,7 +605,8 @@ the link is the only lock. Keep it on a private network. Do not put it on the op
 
 ## Known limits
 
-- It does not check that a part can be put in. A design can pass `check` and still be impossible to assemble.
+- A part is put in along x, y or z only. A part that goes in by flexing a snap gets a note, not a check. A design can
+  pass `check` and still need a twist or a tilt to assemble.
 - The `"why"` of a joint that differs from the saved style is asked for, but not enforced.
 - Heat-set inserts and screws have no proven size yet. `check` prints a note and does not check those joints.
 - The fit table is small: mostly PLA. A missing joint and material pair is a FAIL, not a guess.

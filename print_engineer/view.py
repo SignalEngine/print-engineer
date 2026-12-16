@@ -3,7 +3,6 @@ Clips: "pull out: <part>" per moving body (sweep.py's body rule, axis, sign, tra
 order, each part flying in against its step's "down"; the last step from +z; none for a one-step assembly). Parts are
 nodes named by their id.
 Env for link(): CAD_BIN (default "cad" on PATH), VIEWER_PUBLIC_URL (its scheme, host and port replace cad's)."""
-import glob
 import json
 import os
 import struct
@@ -125,8 +124,7 @@ def glb(folder, out, checks=None):
     if triangles > MAX_TRIANGLES:
         raise ValueError(f"{triangles} triangles, over the {MAX_TRIANGLES} cap")
     low, high = scene.bounds
-    others = [os.path.basename(p) for p in sorted(glob.glob(os.path.join(folder, "*.stl")))
-              if os.path.basename(p) not in solids]     # as sweep.run adds them
+    others = hold.models(folder, besides=solids)     # as sweep.run adds them
     clips = _pulls(solids, a, checks, others)
     if len(steps) > 1:      # with one step nothing would move, and glTF allows no empty animation
         clips.append(_assembly(steps, float((high - low).max())))

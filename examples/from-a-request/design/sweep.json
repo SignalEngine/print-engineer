@@ -1,0 +1,647 @@
+{
+ "printer": "Bambu Lab A1 0.4 nozzle / 0.20mm Standard @BBL A1 / Generic PLA @BBL A1",
+ "parts": {
+  "box.stl": {
+   "rows": [
+    {
+     "up": [
+      0,
+      0,
+      1
+     ],
+     "supports": "none",
+     "infill": 15,
+     "status": "PASS",
+     "reason": "",
+     "support_blocks": 198,
+     "support_grams": 0.0,
+     "grams": 36.4,
+     "hours": 1.32
+    },
+    {
+     "up": [
+      0,
+      0,
+      1
+     ],
+     "supports": "tree",
+     "infill": 15,
+     "status": "PASS",
+     "reason": "",
+     "support_blocks": 198,
+     "support_grams": 0.5,
+     "grams": 36.8,
+     "hours": 1.36
+    },
+    {
+     "up": [
+      0,
+      0,
+      1
+     ],
+     "supports": "normal",
+     "infill": 15,
+     "status": "PASS",
+     "reason": "",
+     "support_blocks": 99,
+     "support_grams": 0.1,
+     "grams": 36.5,
+     "hours": 1.33
+    },
+    {
+     "up": [
+      0.0,
+      0.0,
+      -1.0
+     ],
+     "supports": "none",
+     "infill": 15,
+     "status": "FAIL",
+     "reason": "needs supports (234 tree / 102 bridges-free blocks)",
+     "support_blocks": 234,
+     "support_grams": null,
+     "grams": null,
+     "hours": null
+    },
+    {
+     "up": [
+      0.0,
+      0.0,
+      -1.0
+     ],
+     "supports": "tree",
+     "infill": 15,
+     "status": "PASS",
+     "reason": "",
+     "support_blocks": 234,
+     "support_grams": 18.0,
+     "grams": 54.4,
+     "hours": 3.05
+    },
+    {
+     "up": [
+      0.0,
+      0.0,
+      -1.0
+     ],
+     "supports": "normal",
+     "infill": 15,
+     "status": "PASS",
+     "reason": "",
+     "support_blocks": 289,
+     "support_grams": 27.5,
+     "grams": 63.9,
+     "hours": 2.07
+    },
+    {
+     "up": [
+      0.0,
+      1.0,
+      0.0
+     ],
+     "supports": "none",
+     "infill": 15,
+     "status": "FAIL",
+     "reason": "needs supports (423 tree / 315 bridges-free blocks)",
+     "support_blocks": 423,
+     "support_grams": null,
+     "grams": null,
+     "hours": null
+    },
+    {
+     "up": [
+      0.0,
+      1.0,
+      0.0
+     ],
+     "supports": "tree",
+     "infill": 15,
+     "status": "PASS",
+     "reason": "",
+     "support_blocks": 423,
+     "support_grams": 14.8,
+     "grams": 50.6,
+     "hours": 2.69
+    },
+    {
+     "up": [
+      0.0,
+      1.0,
+      0.0
+     ],
+     "supports": "normal",
+     "infill": 15,
+     "status": "PASS",
+     "reason": "",
+     "support_blocks": 324,
+     "support_grams": 24.8,
+     "grams": 60.7,
+     "hours": 2.18
+    }
+   ],
+   "winner": 0,
+   "infill_rows": [
+    {
+     "up": [
+      0,
+      0,
+      1
+     ],
+     "supports": "none",
+     "infill": 15,
+     "status": "PASS",
+     "reason": "",
+     "support_blocks": 198,
+     "support_grams": 0.0,
+     "grams": 36.4,
+     "hours": 1.32
+    },
+    {
+     "up": [
+      0,
+      0,
+      1
+     ],
+     "supports": "none",
+     "infill": 25,
+     "status": "PASS",
+     "reason": "",
+     "support_blocks": 198,
+     "support_grams": 0.0,
+     "grams": 38.4,
+     "hours": 1.47
+    },
+    {
+     "up": [
+      0,
+      0,
+      1
+     ],
+     "supports": "none",
+     "infill": 40,
+     "status": "PASS",
+     "reason": "",
+     "support_blocks": 198,
+     "support_grams": 0.0,
+     "grams": 41.0,
+     "hours": 1.64
+    }
+   ],
+   "orientations": [
+    {
+     "up": [
+      0,
+      0,
+      1
+     ],
+     "name": "as print.json"
+    },
+    {
+     "up": [
+      0.0,
+      0.0,
+      -1.0
+     ],
+     "name": "flat face 2 down (3660.3 mm2)"
+    },
+    {
+     "up": [
+      0.0,
+      1.0,
+      0.0
+     ],
+     "name": "flat face 3 down (2936.0 mm2)"
+    }
+   ],
+   "print_json_supports_reason": null
+  },
+  "lid.stl": {
+   "rows": [
+    {
+     "up": [
+      0,
+      0,
+      -1
+     ],
+     "supports": "none",
+     "infill": 15,
+     "status": "PASS",
+     "reason": "",
+     "support_blocks": 0,
+     "support_grams": 0.0,
+     "grams": 12.3,
+     "hours": 0.47
+    },
+    {
+     "up": [
+      0,
+      0,
+      -1
+     ],
+     "supports": "tree",
+     "infill": 15,
+     "status": "PASS",
+     "reason": "",
+     "support_blocks": 0,
+     "support_grams": 0.0,
+     "grams": 12.3,
+     "hours": 0.47
+    },
+    {
+     "up": [
+      0,
+      0,
+      -1
+     ],
+     "supports": "normal",
+     "infill": 15,
+     "status": "PASS",
+     "reason": "",
+     "support_blocks": 21,
+     "support_grams": 0.1,
+     "grams": 12.4,
+     "hours": 0.48
+    },
+    {
+     "up": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "supports": "none",
+     "infill": 15,
+     "status": "FAIL",
+     "reason": "needs supports (25 tree / 40 bridges-free blocks)",
+     "support_blocks": 25,
+     "support_grams": null,
+     "grams": null,
+     "hours": null
+    },
+    {
+     "up": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "supports": "tree",
+     "infill": 15,
+     "status": "PASS",
+     "reason": "",
+     "support_blocks": 25,
+     "support_grams": 6.5,
+     "grams": 18.8,
+     "hours": 1.06
+    },
+    {
+     "up": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "supports": "normal",
+     "infill": 15,
+     "status": "PASS",
+     "reason": "",
+     "support_blocks": 40,
+     "support_grams": 5.5,
+     "grams": 17.8,
+     "hours": 0.67
+    },
+    {
+     "up": [
+      0.0,
+      1.0,
+      0.0
+     ],
+     "supports": "none",
+     "infill": 15,
+     "status": "FAIL",
+     "reason": "needs supports (324 tree / 220 bridges-free blocks)",
+     "support_blocks": 324,
+     "support_grams": null,
+     "grams": null,
+     "hours": null
+    },
+    {
+     "up": [
+      0.0,
+      1.0,
+      0.0
+     ],
+     "supports": "tree",
+     "infill": 15,
+     "status": "PASS",
+     "reason": "",
+     "support_blocks": 324,
+     "support_grams": 2.5,
+     "grams": 16.2,
+     "hours": 1.07
+    },
+    {
+     "up": [
+      0.0,
+      1.0,
+      0.0
+     ],
+     "supports": "normal",
+     "infill": 15,
+     "status": "PASS",
+     "reason": "",
+     "support_blocks": 221,
+     "support_grams": 4.3,
+     "grams": 18.1,
+     "hours": 1.04
+    }
+   ],
+   "winner": 0,
+   "infill_rows": [
+    {
+     "up": [
+      0,
+      0,
+      -1
+     ],
+     "supports": "none",
+     "infill": 15,
+     "status": "PASS",
+     "reason": "",
+     "support_blocks": 0,
+     "support_grams": 0.0,
+     "grams": 12.3,
+     "hours": 0.47
+    },
+    {
+     "up": [
+      0,
+      0,
+      -1
+     ],
+     "supports": "none",
+     "infill": 25,
+     "status": "PASS",
+     "reason": "",
+     "support_blocks": 0,
+     "support_grams": 0.0,
+     "grams": 13.1,
+     "hours": 0.5
+    },
+    {
+     "up": [
+      0,
+      0,
+      -1
+     ],
+     "supports": "none",
+     "infill": 40,
+     "status": "PASS",
+     "reason": "",
+     "support_blocks": 0,
+     "support_grams": 0.0,
+     "grams": 14.3,
+     "hours": 0.56
+    }
+   ],
+   "orientations": [
+    {
+     "up": [
+      0,
+      0,
+      -1
+     ],
+     "name": "as print.json"
+    },
+    {
+     "up": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "name": "flat face 2 down (3914.5 mm2)"
+    },
+    {
+     "up": [
+      0.0,
+      1.0,
+      0.0
+     ],
+     "name": "flat face 3 down (240.0 mm2)"
+    }
+   ],
+   "print_json_supports_reason": null
+  },
+  "plug.stl": {
+   "rows": [
+    {
+     "up": [
+      1,
+      0,
+      0
+     ],
+     "supports": "none",
+     "infill": 15,
+     "status": "PASS",
+     "reason": "",
+     "support_blocks": 0,
+     "support_grams": 0.0,
+     "grams": 0.1,
+     "hours": 0.13
+    },
+    {
+     "up": [
+      1,
+      0,
+      0
+     ],
+     "supports": "tree",
+     "infill": 15,
+     "status": "PASS",
+     "reason": "",
+     "support_blocks": 0,
+     "support_grams": 0.0,
+     "grams": 0.1,
+     "hours": 0.13
+    },
+    {
+     "up": [
+      1,
+      0,
+      0
+     ],
+     "supports": "normal",
+     "infill": 15,
+     "status": "PASS",
+     "reason": "",
+     "support_blocks": 0,
+     "support_grams": 0.0,
+     "grams": 0.1,
+     "hours": 0.13
+    },
+    {
+     "up": [
+      -1.0,
+      0.0,
+      0.0
+     ],
+     "supports": "none",
+     "infill": 15,
+     "status": "PASS",
+     "reason": "",
+     "support_blocks": 0,
+     "support_grams": 0.0,
+     "grams": 0.1,
+     "hours": 0.13
+    },
+    {
+     "up": [
+      -1.0,
+      0.0,
+      0.0
+     ],
+     "supports": "tree",
+     "infill": 15,
+     "status": "PASS",
+     "reason": "",
+     "support_blocks": 0,
+     "support_grams": 0.0,
+     "grams": 0.1,
+     "hours": 0.13
+    },
+    {
+     "up": [
+      -1.0,
+      0.0,
+      0.0
+     ],
+     "supports": "normal",
+     "infill": 15,
+     "status": "PASS",
+     "reason": "",
+     "support_blocks": 0,
+     "support_grams": 0.0,
+     "grams": 0.1,
+     "hours": 0.13
+    },
+    {
+     "up": [
+      0.0,
+      -0.999,
+      0.037
+     ],
+     "supports": "none",
+     "infill": 15,
+     "status": "FAIL",
+     "reason": "bed contact 2 mm2 < 25 (default, revised after real prints); needs supports (6 tree / 1 bridges-free blocks)",
+     "support_blocks": 6,
+     "support_grams": null,
+     "grams": null,
+     "hours": null
+    },
+    {
+     "up": [
+      0.0,
+      -0.999,
+      0.037
+     ],
+     "supports": "tree",
+     "infill": 15,
+     "status": "FAIL",
+     "reason": "bed contact 2 mm2 < 25 (default, revised after real prints)",
+     "support_blocks": null,
+     "support_grams": null,
+     "grams": null,
+     "hours": null
+    },
+    {
+     "up": [
+      0.0,
+      -0.999,
+      0.037
+     ],
+     "supports": "normal",
+     "infill": 15,
+     "status": "FAIL",
+     "reason": "bed contact 2 mm2 < 25 (default, revised after real prints)",
+     "support_blocks": null,
+     "support_grams": null,
+     "grams": null,
+     "hours": null
+    }
+   ],
+   "winner": 0,
+   "infill_rows": [
+    {
+     "up": [
+      1,
+      0,
+      0
+     ],
+     "supports": "none",
+     "infill": 15,
+     "status": "PASS",
+     "reason": "",
+     "support_blocks": 0,
+     "support_grams": 0.0,
+     "grams": 0.1,
+     "hours": 0.13
+    },
+    {
+     "up": [
+      1,
+      0,
+      0
+     ],
+     "supports": "none",
+     "infill": 25,
+     "status": "PASS",
+     "reason": "",
+     "support_blocks": 0,
+     "support_grams": 0.0,
+     "grams": 0.1,
+     "hours": 0.14
+    },
+    {
+     "up": [
+      1,
+      0,
+      0
+     ],
+     "supports": "none",
+     "infill": 40,
+     "status": "PASS",
+     "reason": "",
+     "support_blocks": 0,
+     "support_grams": 0.0,
+     "grams": 0.1,
+     "hours": 0.14
+    }
+   ],
+   "orientations": [
+    {
+     "up": [
+      1,
+      0,
+      0
+     ],
+     "name": "as print.json"
+    },
+    {
+     "up": [
+      -1.0,
+      0.0,
+      0.0
+     ],
+     "name": "flat face 1 down (28.3 mm2)"
+    },
+    {
+     "up": [
+      0.0,
+      -0.999,
+      0.037
+     ],
+     "name": "flat face 3 down (0.2 mm2)"
+    }
+   ],
+   "print_json_supports_reason": null
+  }
+ }
+}

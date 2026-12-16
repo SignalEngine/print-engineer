@@ -1,11 +1,11 @@
 == before
-PASS pin.stl~base.stl rotate/PETG-CF gap=0.275 tight=0.175 loose=0.375 limits=[0.05, 0.4] (A1 test strip 2026-12-03: 2.3 hole for a 1.75 filament pin (2.0 seized))
-FAIL hold step=2 pin.stl +z travel=None held_by=[]
-FAIL hold step=covers_off pin.stl +z travel=None held_by=[]
-FAIL: 1/1 checks passed, 2/12 hold rows failed, 0/0 chains failed, 0/0 sweep rows failed
+PASS pin.stl~base.stl rotate/PETG-CF gap=0.275 tight=0.175 loose=0.375 limits=[0.05, 0.45] (A1 test strip 2026-12-03: 2.3 hole for a 1.75 filament pin (2.0 seized))
+FAIL hold step=2 pin.stl +z travel=None held_by=[] free for at least 3 mm
+FAIL hold step=covers_off pin.stl +z travel=None held_by=[] free for at least 3 mm
+FAIL: 1/1 checks passed, 2/12 hold rows failed, 0/2 entry rows failed, 0/0 chains failed, 0/0 sweep rows failed
 exit 1
 == after
-PASS pin.stl~base.stl rotate/PETG-CF gap=0.275 tight=0.175 loose=0.375 limits=[0.05, 0.4] (A1 test strip 2026-12-03: 2.3 hole for a 1.75 filament pin (2.0 seized))
+PASS pin.stl~base.stl rotate/PETG-CF gap=0.275 tight=0.175 loose=0.375 limits=[0.05, 0.45] (A1 test strip 2026-12-03: 2.3 hole for a 1.75 filament pin (2.0 seized))
 PASS part.stl~base.stl glue/PLA gap=0.0 tight=0.05 loose=0.25 limits=[0.0, 0.3] (design value: glued joins 0.15 per side)
-PASS: 2/2 checks passed, 0/13 hold rows failed, 0/0 chains failed, 0/0 sweep rows failed
+PASS: 2/2 checks passed, 0/13 hold rows failed, 0/3 entry rows failed, 0/0 chains failed, 0/0 sweep rows failed
 exit 0

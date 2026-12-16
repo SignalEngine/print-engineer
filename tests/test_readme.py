@@ -60,3 +60,8 @@ def test_the_fit_table_matches_fits_rows():
 def test_a_changed_fit_row_is_found():
     changed = re.sub(r"\| slide \| PLA \| 0\.3 \|", "| slide | PLA | 0.25 |", README, count=1)
     assert changed != README and fit_table(changed) != expected_fit_table()
+
+
+def test_readme_documents_research_and_user_bought_command():
+    assert "Big or new requests need research before drawing" in README
+    assert "print-engineer bought add <name> --size X Y Z --source {datasheet,step,caliper} --ref <text>" in README

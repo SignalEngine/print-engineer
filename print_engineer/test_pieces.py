@@ -9,7 +9,7 @@ PIN_LENGTH = 5.0
 def pin_coupon(blocked=True):
     """The pin in a glued pair: blind bore in the keyed base, the keyed part on top closes it.
     blocked=False leaves the part off (the tests' seeded defect)."""
-    key = glue_key.build({})
+    key = glue_key.build({"base_t": 7.0})      # the bore floor is the thin wall: 1.5 mm, not 0.5
     joint = pin.build({"bore": "base.stl", "blockers": ["base.stl", "part.stl"], "length": PIN_LENGTH})
     solids = {"base": trimesh.boolean.difference([key["solids"]["base"], joint["cutter"]]), "pin": joint["solids"]["pin"]}
     mates, steps, glued = list(joint["mates"]), list(joint["assembly"]), []
@@ -20,4 +20,4 @@ def pin_coupon(blocked=True):
     else:
         steps = steps[:-1]
         steps[-1] = {"add": steps[-1]["add"]}
-    return {"solids": solids, "mates": mates, "assembly": steps, "fixed": joint["fixed"], "glued": glued}
+    return {"solids": solids, "mates": mates, "assembly": steps, "fixed": joint["fixed"], "glued": glued, "stock": joint["stock"]}

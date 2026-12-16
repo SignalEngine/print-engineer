@@ -4,8 +4,9 @@ import manifold3d as mf
 import numpy as np
 import trimesh
 
-from print_engineer import fits
+from print_engineer import fits, reasons
 
+OUT_OF_ROUND_MM = 0.03   # round pin holes measure 0.000-0.006 apart between axes; a 0.12 teardrop roof 0.069
 SEARCH_MM = 3.0         # parts further apart than this read as 3.0, which is over every loose limit
 STEP_MM = 0.25          # step of the first-contact search
 OVERLAP_MM3 = 1e-3      # below this an intersection is touching faces
@@ -61,16 +62,21 @@ def travel(a, b, direction, steps=14):
     return first_contact(hits, SEARCH_MM, steps)
 
 
-def half_plays(a, b, passes=3):
+def half_plays(a, b, passes=3, axes=None):
     """Per-side clearance from free play on each axis blocked both ways (a pin in a hole: x and y).
     a is first centred in its play, so the result does not depend on where it sits in the CAD pose (review-gate P2):
-    off-centre in a round hole, the play across the offset is also short until a is centred."""
+    off-centre in a round hole, the play across the offset is also short until a is centred.
+    `axes`, when given, is filled with the direction of each returned value (the last pass), in the same order."""
     for i in range(passes + 1):
         out = []
+        if axes is not None:
+            axes.clear()
         for d in AXES:
             t1, t2 = travel(a, b, d), travel(a, b, tuple(-c for c in d))
             if t1 is not None and t2 is not None:
                 out.append((t1 + t2) / 2)
+                if axes is not None:
+                    axes.append(d)
                 a = a.translate(tuple((t1 - t2) / 2 * c for c in d))
     return out
 
@@ -79,7 +85,8 @@ def check_mate(a, b, kind, material):
     overlap = (a ^ b).volume() > OVERLAP_MM3
     measured = 0.0 if overlap else a.min_gap(b, SEARCH_MM)
     # print-in-place links/rings move by design (proven files: play 1-1.7 mm): there the risk is fusing, judged by the gap
-    plays = [] if overlap or kind == "print-in-place" else half_plays(a, b)
+    where = []
+    plays = [] if overlap or kind == "print-in-place" else half_plays(a, b, axes=where)
     # parts captured on an axis are judged by their play; a one-sided gap (no axis blocked both ways) by the gap
     tight_base, loose_base = (min(plays), max(plays)) if plays else (measured, measured)
     error = fits.printer_error()
@@ -95,4 +102,11 @@ def check_mate(a, b, kind, material):
         return dict(r, source=f"{kind!r} is not a mate kind")
     low, high = fits.TIGHT_MIN[kind], row.loose_limit
     ok = r["tight"] >= low and r["loose"] <= high
-    return dict(r, limit_min=low, limit_max=high, status="PASS" if ok else "FAIL", source=row.source)
+    r = dict(r, limit_min=low, limit_max=high, status="PASS" if ok else "FAIL", source=row.source)
+    if plays and r["loose"] > high:      # the axis with the most play, the first on a tie
+        r["loose_axis"] = reasons.axis_name(where[plays.index(max(plays))])
+        if len(plays) >= 2 and max(plays) - min(plays) > OUT_OF_ROUND_MM:     # say which way the opening is wide
+            r["uneven_play"] = {"axis": r["loose_axis"], "play": round(max(plays), 3),
+                                 "other_axis": reasons.axis_name(where[plays.index(min(plays))]),
+                                 "other": round(min(plays), 3)}
+    return r

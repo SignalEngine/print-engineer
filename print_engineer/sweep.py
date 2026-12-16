@@ -3,7 +3,9 @@
 assembly.json "flex" (optional) = [{"part": "x.stl" (the part that bends), "box": [[x0,y0,z0],[x1,y1,z1]] (assembly
 frame), "length_mm", "thickness_mm", "width_mm", "material", "layers", "repeated"}]: strength.py's row without the load.
 A motion entry may carry "sign": -1 (default 1) and "coupled": ["x.stl"] (its gear or pinion partners, never part of
-the fixed body: that moving part is not swept against them, and each gets a NOTE row). A body is a part plus everything
+the fixed body: that moving part is not swept against them, and each gets a NOTE row). "removable": true (hold.py: it
+must leave in the opening direction and stop within 1 mm in the closing direction) is checked here to be true or false;
+the sweep is unchanged. A body is a part plus everything
 joined to it by "glued" pairs or passing snap mates; the whole body of a moving part moves. Every other part and every
 other STL in the folder is present, at CAD size. Positions: every slop.STEP_MM below travel, plus travel - END_MM; contact within
 END_MM of travel is the end stop and is not judged. An overlap body counts as flex only when it lies wholly inside the
@@ -11,7 +13,6 @@ box of a part it involves. Its depth is its extent on the entry's optional "bend
 its smaller extent across the two axes that are not the motion axis.
 Known limits: gear drives are not simulated; a flex box cannot follow a moving part, so flex on one is an error.
 shortcut: a contact shorter than slop.STEP_MM can be stepped over, shrink the step if parts get that thin."""
-import glob
 import math
 import os
 
@@ -102,9 +103,8 @@ def run(folder, checks=()):
         return []
     try:
         solids, _, a, _ = hold._read(folder)
-        for path in sorted(glob.glob(os.path.join(folder, "*.stl"))):
-            if os.path.basename(path) not in solids:
-                solids[os.path.basename(path)] = slop.load(path)
+        for name in hold.models(folder, besides=list(solids)):
+            solids[name] = slop.load(os.path.join(folder, name))
         flex = _flex(a.get("flex", []), solids)
         body = bodies(solids, a, checks)
         fixed = set().union(*(body[p] for p in a["fixed"]))
@@ -115,6 +115,7 @@ def run(folder, checks=()):
             if part in done:
                 continue
             hold._need(type(motion.get("sign", 1)) is int and motion.get("sign", 1) in (1, -1), f"{part}: sign is 1 or -1")
+            hold._need(type(motion.get("removable", False)) is bool, f"{part}: removable is true or false")
             group = body[part]
             hold._need(not group & set(a["fixed"]), f"{part}: a moving part is glued or snapped to the fixed body")
             hold._need(all(a["motion"][p] == motion for p in group if p in a["motion"]),

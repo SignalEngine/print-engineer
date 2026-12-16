@@ -21,12 +21,16 @@ RANKS = ("a1", "proven-file", "published")
 # The others: from published ranges.
 TIGHT_MIN = {"glue": 0.0, "slide": 0.05, "rotate": 0.05, "print-in-place": 0.20,
              "pivot-hold": 0.05}
+MOVING_FITS = ("slide", "rotate", "print-in-place")      # not joints, so no insert or screw goes in them
+# every row's own gap + printer error stays this far under its loose limit: a sloped or faceted face reads a few
+# microns more play than the CAD gap (round 3: 0.406 at the 0.3 table gap on a hinge box), and must not fail the table's own value
+HEADROOM_MM = 0.04
 
 ROWS = [
     Row("glue", "PLA", 0.15, 0.30, "design value: glued joins 0.15 per side", "published"),
-    Row("slide", "PLA", 0.30, 0.40, "FDM design rules: free sliding fit 0.25-0.3 per side", "published"),
-    Row("rotate", "PLA", 0.30, 0.40, "FDM mechanism rules: printed shaft in hole 0.25-0.3 per side", "published"),
-    Row("rotate", "PETG-CF", 0.275, 0.40, "A1 test strip 2026-12-03: 2.3 hole for a 1.75 filament pin (2.0 seized)", "a1"),
+    Row("slide", "PLA", 0.30, 0.45, "FDM design rules: free sliding fit 0.25-0.3 per side", "published"),
+    Row("rotate", "PLA", 0.30, 0.45, "FDM mechanism rules: printed shaft in hole 0.25-0.3 per side", "published"),
+    Row("rotate", "PETG-CF", 0.275, 0.45, "A1 test strip 2026-12-03: 2.3 hole for a 1.75 filament pin (2.0 seized)", "a1"),
     Row("pivot-hold", "PLA", 0.20, 0.47, "A1 strip v2 hand test 2026-12-07 (J20/J25 pass, J30 fail); "
         "limits measured by slop on the test strip meshes", "a1"),
     Row("print-in-place", "PLA", 0.71, 0.85,
@@ -53,7 +57,7 @@ def printer_error():
 
 
 def table_errors(rows):
-    errors, seen = [], set()
+    rows, errors, seen = list(rows), [], set()
     for r in rows:
         key = (r.kind, r.material)
         if key in seen:
@@ -63,6 +67,13 @@ def table_errors(rows):
             errors.append(f"row {key} has no source")
         if r.rank not in RANKS:
             errors.append(f"row {key} has unknown rank {r.rank!r}")
+    error = next((r.gap for r in rows if (r.kind, r.material) == ("printer-error", "any")), None)
+    if error is None:
+        return errors + ["no ('printer-error', 'any') row"]
+    for r in rows:
+        if r.loose_limit is not None and r.gap + error + HEADROOM_MM > r.loose_limit + 1e-9:
+            errors.append(f"row {(r.kind, r.material)}: its own gap {r.gap} + printer error {error} is within "
+                          f"{HEADROOM_MM} of its loose limit {r.loose_limit}")
     return errors
 
 
@@ -72,7 +83,12 @@ _CLEARANCE_NAME = re.compile(r"(^|_)(CLR|CLEAR|CLEARANCE|GAP|FIT|BACKLASH|SLOP)(
 def lint(path):
     """[(line, name, value)] for float literals assigned to a clearance-like name."""
     with open(path, encoding="utf-8") as f:
-        tree = ast.parse(f.read())
+        return lint_text(f.read())
+
+
+def lint_text(source):
+    """lint() on source text."""
+    tree = ast.parse(source)
     hits = []
     for node in ast.walk(tree):
         if not isinstance(node, (ast.Assign, ast.AnnAssign)) or node.value is None:

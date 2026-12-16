@@ -26,5 +26,10 @@
    "part.stl",
    "base.stl"
   ]
- ]
+ ],
+ "stock": {
+  "pin.stl": {
+   "diameter": 1.75
+  }
+ }
 }

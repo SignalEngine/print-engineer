@@ -1,0 +1,4 @@
+I'd like to 3D print this: a pin hinge box with a captive pin. Please design it and get it ready to print.
+
+Follow-up answer:
+It holds small jewellery and sits on a shelf. About 80 x 60 x 40 mm on the outside. Print it in PLA. The pin must not fall out on its own. I have 1.75 mm filament I can cut for pins. Use glue if two parts must be fixed together. Go with the one you recommend. If you don't recommend one, take the first.

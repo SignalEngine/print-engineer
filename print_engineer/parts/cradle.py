@@ -9,11 +9,11 @@ from print_engineer.parts import mesh, settings
 
 
 def build(params):
-    p = settings({"part": None, "over": None, "wall": 1.6, "floor": 1.2}, params)
+    p = settings({"part": None, "over": None, "wall": 1.6, "floor": 1.2, "folder": None}, params)
     part, over, wall, floor = p["part"], p["over"], p["wall"], p["floor"]
     if not (part and over) or over in ("board.stl", "cradle.stl"):
         raise ValueError("name the bought part and the cover part that goes on over it")
-    registry, still = bought.load(), [0, 0, 0]
+    registry, still = bought.load(p["folder"]), [0, 0, 0]
     bought.box(part, still, still, registry)                 # raises for an unknown or caliper-list part
     x, y, z = registry["parts"][part]["size"]
     at = [0, 0, floor + z / 2]

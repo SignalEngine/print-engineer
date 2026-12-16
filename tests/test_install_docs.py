@@ -18,10 +18,13 @@ STARTS = {
     ("docs/make_images.py", "command"): ["ffmpeg"],      # the README GIFs
     ("print_engineer/doctor.py", "command"): [],          # runs --version of the programs found by which()
     ("print_engineer/guide.py", "command"): ["ffmpeg"],   # the gif and the mp4
+    ("print_engineer/look.py", "command"): ["ffmpeg"],     # tiles the pictures into look.png
     ("print_engineer/printable.py", "[sys.executable, '-B', script, *args]"): ["Python 3.12 and packages"],
     ("print_engineer/render.py", "command"): ["f3d", "xvfb-run"],
     ("print_engineer/slice_gate.py", "cmd"): ["OrcaSlicer", "xvfb-run"],
     ("print_engineer/slice_gate.py", "base_cmd"): ["OrcaSlicer", "xvfb-run"],
+    ("print_engineer/export.py", "cmd"): ["OrcaSlicer", "xvfb-run"],
+    ("print_engineer/finish.py", "command"): ["Python 3.12 and packages"],
     ("print_engineer/view.py", "command"): ["cad viewer"],
 }
 PROGRAMS = {"orca-slicer": "OrcaSlicer", "xvfb-run": "xvfb-run", "f3d": "f3d", "ffmpeg": "ffmpeg", "openscad": "OpenSCAD",
