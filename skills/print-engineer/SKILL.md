@@ -92,6 +92,14 @@ no G-code and do not submit a print job. Inspect them in OrcaSlicer before print
 custom preset changes, run `slice-sweep` again before exporting (printer labels match exactly; profile fingerprints
 are not checked). Re-export keeps the previous project set in a numbered `print-projects-previous-NNN` folder.
 
+`look <folder> --target <dir>` also compares the parts to a target look: `<dir>/target.json` names a GLB, OBJ or PLY, the
+palette, an optional `rotate_deg`, and a palette name for each printed part. It writes `<folder>/look-target/` (one overlay
+PNG per view: green target only, red parts only, yellow both, magenta both but another colour) and `scores.json`, and
+prints one `LOOK TARGET <view>:` line per view and a total. Registration is by bounding box only: read the `registered`
+line and the overlays before you trust a score.
+
+`style <folder>` restyles parts' outer skins from `<folder>/style.json` and checks that every fit feature (each op STL) stayed within 0.05 mm; it writes `<folder>/styled/` and exits 1 when a check fails.
+
 ## Step 3: bounded geometry repair
 
 When `finish` stops with exit 1 at `check` or `printable`, inspect that stage's report (`check.json` or

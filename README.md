@@ -267,6 +267,7 @@ solids and the `mates.json` and `assembly.json` rows that check them. To export 
 | `print-engineer export <folder> [--printer ...] [--orca ...]` | writes one editable OrcaSlicer 3MF project per printed part (needs OrcaSlicer) |
 | `print-engineer finish <folder> [--printer ...] [--orca ...]` | runs all seven post-drawing stages; stops at the first failure |
 | `print-engineer look <folder>` | writes `look.png`: the assembly and each printed part from several sides, one `LOOK row R column C` line per tile (needs f3d and ffmpeg) |
+| `print-engineer style <folder>` | restyles parts' outer skins from `style.json` and checks every fit feature stayed put; writes `<folder>/styled/` |
 | `print-engineer guide <folder>` | writes assembly steps and an animation (needs f3d and ffmpeg) |
 | `print-engineer calibrate plate DIR [--material PLA]` | writes the calibration plate: `DIR/frame`, `DIR/slider`, `DIR/peg`, `DIR/pivots` (each a folder `printable` can slice), `DIR/plate.stl` (one print, 236 x 236 mm) and a `DIR/results.json` to fill in |
 | `print-engineer calibrate record DIR/results.json` | reads your answers and measurements and writes fit rows, hole pairs and slicer advice into your user fit file (the old file is kept as `fits.json.previous`) |
@@ -278,6 +279,23 @@ solids and the `mates.json` and `assembly.json` rows that check them. To export 
 The program is `.venv/bin/print-engineer`. Exit code 0 is a pass, 1 is a failed check, 2 is a setup or input problem.
 
 Big or new requests need research before drawing: find five proven designs, choose from 2-3 approaches with the user, and record sourced part sizes and calculations. The skill's `references/research.md` has the steps and a project record template. Add a measured or documented bought part with `print-engineer bought add motor --size 20 10 5 --source datasheet --ref "<datasheet URL>"`; user parts are stored in your config folder and never change the shipped registry.
+
+### Restyle a part and keep every fit
+
+`print-engineer style <folder>` smooths or reshapes a part's outer skin, then proves the fit features did not move. Put a `style.json` in the folder:
+
+```json
+{"parts": {"torso.stl": {
+   "skin_before": "style/torso.skin0.stl",
+   "skin": "style/torso.skin.stl",
+   "bed_z": 0.0,
+   "ops": [["cut", "style/bay.stl"], ["add", "style/peg.stl"]],
+   "keep": [[-20, 20, 5, 30, 59.5, 60.5]]}}}
+```
+
+The part is rebuilt as the skin, cut flat at `bed_z`, then each op in order (`add` joins, `cut` removes; each op is the exact STL the part script used). Three checks run per part: the recipe (the unstyled `skin_before` must rebuild the part, or the op list does not describe it), fit drift (points on each op that lie deeper than 1 mm inside the skin must stay within 0.05 mm of the styled part) and `keep` boxes (surfaces the styling may not touch, within 0.05 mm). The result is written to `<folder>/styled/`, so `check`, `printable` and `look` run on it unchanged. The folder itself is not changed. Exit 0 means every part passed, 1 a check failed (`styled/` is still written so you can look at it), 2 an input problem.
+
+In `look --target`, `target.json` can also hold `"views": {"left": 0}` (a weight per view; the total is the weighted mean) and `"register": "xyz"` (scale each axis to the parts, not only the height).
 
 ## Examples
 
@@ -542,7 +560,7 @@ Get it from the [OrcaSlicer releases](https://github.com/SoftFever/OrcaSlicer/re
 
 | Tool | Needed? | For | Linux | macOS | Windows | If it is missing |
 |---|---|---|---|---|---|---|
-| Python 3.12 and packages | required | runs everything: trimesh, manifold3d, numpy, scipy, shapely, build123d, networkx, rtree, lxml, listed in `pyproject.toml`; Pillow (PIL, only for docs/make_images.py) | `sudo apt install python3.12 python3.12-venv git`, then `./install.sh` | `brew install python@3.12`, then `./install.sh` | `winget install Python.Python.3.12`, then `./install.sh` in WSL | nothing runs |
+| Python 3.12 and packages | required | runs everything: trimesh, manifold3d, numpy, scipy, shapely, build123d, networkx, rtree, lxml, listed in `pyproject.toml`; Pillow (PIL, for `look --target` and docs/make_images.py) | `sudo apt install python3.12 python3.12-venv git`, then `./install.sh` | `brew install python@3.12`, then `./install.sh` | `winget install Python.Python.3.12`, then `./install.sh` in WSL | nothing runs |
 | Claude Code | optional | using it on your own design with Claude | [setup](https://docs.claude.com/en/docs/claude-code/setup) | [setup](https://docs.claude.com/en/docs/claude-code/setup) | [setup](https://docs.claude.com/en/docs/claude-code/setup) | the examples and the by-hand commands still work |
 | embreex | required | the wall thickness check | installed by `./install.sh` | installed by `./install.sh` | installed by `./install.sh` | every wall thickness row FAILs |
 | OrcaSlicer | optional | `printable`, `orient` and `slice-sweep` | [releases](https://github.com/SoftFever/OrcaSlicer/releases) | [releases](https://github.com/SoftFever/OrcaSlicer/releases) (paths untested) | [releases](https://github.com/SoftFever/OrcaSlicer/releases) | slice-sweep, printable and orient exit 2; check still works |

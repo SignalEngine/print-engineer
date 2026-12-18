@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- `print-engineer style DIR`: restyle a part's outer skin and prove every fit stayed put. `DIR/style.json` names, per part, the skin before and after styling, an optional `bed_z` flat cut, an ordered `ops` list (`add` = union, `cut` = difference of a fit feature's own STL) and optional `keep` boxes. It rebuilds each part (skin, bed trim, ops) and checks: (1) the recipe: the UNstyled skin must rebuild the part (volume within 0.1 %, distance <= 0.05 mm both ways); (2) fit drift: points on each op, deeper than 1 mm inside the skin, stay within 0.05 mm of the styled part; (3) keep zones within 0.05 mm. Writes `DIR/styled/` (top-level files copied, styled parts written over them, `style-report.json`) so `check`, `printable` and `look` run unchanged on it. Exit 0 pass, 1 a check failed, 2 input problem. Booleans are exact (manifold3d).
+- `look --target`: `target.json` takes `"views"` (view name -> weight, missing = 1; changes only the total; `scores.json` gains `weights`) and `"register": "xyz"` (scale each axis to the parts' extent, not only the height; default `"z"` is unchanged).
+- `print-engineer look DIR --target TARGETDIR`: compares the printed assembly to a target look (a coloured GLB, OBJ or PLY described by `target.json`: mesh, `rotate_deg`, palette, part -> palette name). The target is rotated, scaled to the assembly height and moved onto it (bbox only, no ICP), both are drawn flat from six fixed views, and `DIR/look-target/` gets one overlay PNG per view plus `scores.json` (silhouette, colour, edge distance, score; `LOOK TARGET` lines on stdout). `look` without `--target` is unchanged. Pillow is now a runtime dependency.
+
 ## 0.4.0 (2026-12-17)
 
 - User fit file (`~/.config/print-engineer/fits.json`, or `PRINT_ENGINEER_FITS`): fit rows are data (`print_engineer/references/fit-rows.json` is the shipped table), your rows replace the shipped row with the same kind, material and size, and a new kind is a row, not a code edit. A wrong file stops `check`, `printable`, `guide`, `probe`, `finish`, `export`, `look` and `view` with exit 2 and one line naming the row.

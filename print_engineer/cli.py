@@ -34,7 +34,9 @@ def _parser():
     finish.add_argument("--orca", help="path to the OrcaSlicer program")
     command("probe", "report what is in a folder; judges nothing")
     command("guide", "write assembly instructions and an animation")
-    command("look", "write look.png: the assembly and each part from several sides, to open and read")
+    look = command("look", "write look.png: the assembly and each part from several sides, to open and read")
+    look.add_argument("--target", help="a folder with target.json: also score the parts against a target look")
+    command("style", "restyle parts' skins from style.json and prove every fit is still where it was; writes DIR/styled")
     command("view", "write view.glb and print a viewer link")
     command("doctor", "which tools are installed", None)
     add = command("bought", "manage measured bought parts", None).add_subparsers(dest="bought_command", required=True)
@@ -114,7 +116,10 @@ def _run(a):
         return 0
     if a.command == "look":
         from print_engineer import look
-        return look.main(a.folder)
+        return look.main(a.folder, a.target)
+    if a.command == "style":
+        from print_engineer import style
+        return style.main(a.folder)
     if a.command == "guide":
         from print_engineer import guide
         return guide.main(a.folder)
