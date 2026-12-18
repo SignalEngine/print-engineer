@@ -16,6 +16,7 @@ dependencies = [
     "manifold3d>=3.5.3",
     "networkx>=3.6.1",
     "numpy>=2.5.3",
+    "pillow>=12.0.0",         # target.py writes the overlay PNGs
     "rtree>=1.4.1",
     "scipy>=1.18.1",
     "shapely>=2.1.2",
@@ -23,7 +24,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-test = ["pytest>=9.1.1", "pillow"]
+test = ["pytest>=9.1.1"]
 solidcraft = ["solidcraft==0.59.0"]
 
 [project.scripts]

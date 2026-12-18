@@ -12,7 +12,7 @@ import tempfile
 
 import trimesh
 
-from print_engineer import check, guide, hold, jobs, render
+from print_engineer import check, guide, hold, jobs, owned, render
 
 COLUMNS, TILE = 4, (500, 375)
 CORNERS = (("-x -y above", (1, 1, -1)), ("+x +y above", (-1, -1, -1)),
@@ -54,7 +54,14 @@ def run(folder):
     return sheet
 
 
-def main(folder):
+def main(folder, target=None):
+    if target is not None:      # a failed run must not leave an earlier run's scores looking current
+        try:
+            owned.check(os.path.join(folder, "look-target"), "look", "look-target")
+        except owned.NotOwned as e:
+            print(f"look target: {e}", file=sys.stderr)
+            return 2
+        shutil.rmtree(os.path.join(folder, "look-target"), ignore_errors=True)
     for program, found in (("f3d", shutil.which("f3d")), ("ffmpeg", shutil.which("ffmpeg"))):
         if not found:
             print(f"{program} not found: look needs f3d and ffmpeg", file=sys.stderr)
@@ -63,6 +70,17 @@ def main(folder):
     if problem:
         print(problem, file=sys.stderr)
         return 2
+    state = None
+    if target is not None:
+        from print_engineer import target as target_look
+        try:
+            state = target_look.prepare(folder, target)
+        except target_look.TargetError as e:
+            print(f"look target: {e}", file=sys.stderr)
+            return 2
+        except Exception as e:
+            print(f"look target: {type(e).__name__}: {e}".splitlines()[0], file=sys.stderr)
+            return 2
     try:
         run(folder)
     except Exception as e:      # whatever it was, one line and exit 2
@@ -70,4 +88,4 @@ def main(folder):
             os.remove(os.path.join(folder, "look.png"))
         print(f"look not drawn: {type(e).__name__}: {e}".splitlines()[0], file=sys.stderr)
         return 2
-    return 0
+    return target_look.run(folder, state) if state else 0
