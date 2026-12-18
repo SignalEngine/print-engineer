@@ -249,7 +249,7 @@ def test_layers_allowed_stress_is_the_across_value(tmp_path, material, consequen
     allowed = f"{mpa:.2f}".rstrip("0").rstrip(".")
     assert status == "NOTE" and text.startswith(f"layers hook.stl: 12.3 N, stress axis [1, 0, 0] across layers "
                                                 f"(the slicer sweep may turn the part): allowed {allowed} MPa = {shown}"), text
-    assert text.endswith("; stress not computed (step 4): test piece: standing-hook pull")
+    assert text.endswith("; stress not computed: give the row a \"check\" (references/loads.md); test piece: standing-hook pull")
 
 
 def test_layers_without_a_usable_direction(tmp_path):

@@ -98,8 +98,9 @@ The fit and hold checks need only the install above. Supports, walls and best wa
    - clips: they snap together.
    - melt-in threaded inserts or screws: each screw has its own `screw` mate, and `check` probes its holes. A joint with no
      `screw` mate is shown as a NOTE, not checked.
-   - A snap-on lid: answer for the other parts; Claude sets the lid up as a snap joint. A snap joint gets a bending
-     check of its clip arm (length, thickness, width and how far it bends, parts modelled touching), not a gap row.
+   - A snap-on lid: answer for the other parts; Claude sets the lid up as a snap joint. A snap joint gets a load check
+     of its clip arm (length, thickness, width and how far it bends, parts modelled touching: strain from the Bayer cantilever
+     formula against a sourced yield strain, else a test piece), not a gap row.
      `print-engineer probe` lists it as "bending check, no gap row".
 
    A lid that comes off? Answer for the parts that stay together; Claude sets the lid up as a sliding joint itself.
@@ -271,6 +272,7 @@ solids and the `mates.json` and `assembly.json` rows that check them. To export 
 | `print-engineer guide <folder>` | writes assembly steps and an animation (needs f3d and ffmpeg) |
 | `print-engineer calibrate plate DIR [--material PLA]` | writes the calibration plate: `DIR/frame`, `DIR/slider`, `DIR/peg`, `DIR/pivots` (each a folder `printable` can slice), `DIR/plate.stl` (one print, 236 x 236 mm) and a `DIR/results.json` to fill in |
 | `print-engineer calibrate record DIR/results.json` | reads your answers and measurements and writes fit rows, hole pairs and slicer advice into your user fit file (the old file is kept as `fits.json.previous`) |
+| `print-engineer choose [DIR] --problem KEY [--ratio N ...] [--need WORD]...` | ranks the sourced mechanisms for a problem (gear, hinge, latch, seal ...) from your numbers and needs; shows what would make the second pick win; refuses like `requirements` |
 | `print-engineer probe <folder>` | reports meshes, joints and free directions |
 | `print-engineer bought add <name> --size X Y Z --source {datasheet,step,caliper} --ref <text> [--keepout NAME X Y Z OX OY OZ] [--folder DIR]` | adds a sourced or measured part to your user registry, or with `--folder` to `DIR/bought-parts.json`, kept with the design and read by every check of that folder |
 | `print-engineer view <folder>` | writes an animated `view.glb` and prints a viewer link |
@@ -684,7 +686,8 @@ the link is the only lock. Keep it on a private network. Do not put it on the op
   no check stops a part turning about it.
 - The fit table is small: mostly PLA. A missing joint and material pair is a FAIL, not a guess.
 - Parts are pushed along x, y and z, not along diagonals.
-- Strength is only checked as bending strain of clips and flexing tabs.
+- Load checks (snap, beam, pin, buckling, torsion, gear, bush, creep) are computed only against a sourced allowable or your own coupon result, else they name the test piece. Sweep flex boxes (`sweep.py`) still use a rule-of-thumb bending strain.
+- `choose`: the ranking is research order plus matched needs, not an engineering optimum; it does no load maths; 19 mechanisms with no source are listed as NO-SOURCE, not ranked.
 - The bought-part list holds seven parts, and only one has a plug keep-out.
 - Slicer results can change with the OrcaSlicer version.
 - `slice-sweep` rounds support material to 0.5 g before it ranks rows, so a row with 0.2 g of support can tie a row

@@ -20,7 +20,9 @@ say which in `source`. Never invent one: ask.
   (true or false), `source`.
 - `motion`: `torque_nm`, `speed_rpm`, `travel_mm`, `cycles` (each a number or `"none"`), `source`.
 - `loads`: `"none"`, or a list with one object per load: `part` (the exact name in `print.json`), `force_n` (newtons,
-  above 0), `stress_axis` (see Layers), `source`.
+  above 0), `stress_axis` (see Layers), `source`. A row may add `check` (see `loads.md`) and then carries that
+  check's keys instead; example:
+  `{"part": "clip.stl", "check": "snap", "length_mm": 20, "thickness_mm": 1.5, "deflection_mm": 1.0, "repeated": false, "shape": "constant", "source": "user: drawing"}`.
 
 ```json
 {"consequence": "low", "if_it_breaks": "the spool drops onto the printer bed", "risks": [],

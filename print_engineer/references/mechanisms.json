@@ -1,0 +1,2273 @@
+{
+ "needs": {
+  "far-shafts": "far shafts",
+  "low-backlash": "tight backlash target",
+  "efficiency": "tight efficiency target or backdrivable",
+  "quiet": "quiet",
+  "more-load": "more tooth load than spur",
+  "no-thrust-bearing": "no thrust bearing",
+  "compact": "flat pancake / small package",
+  "shock": "shocks or overload",
+  "torque": "above friction grip",
+  "axial-stop": "stop sliding along a shaft",
+  "axial-load": "axial load",
+  "service": "comes apart for service or assembly",
+  "big-bearing": "big bearing",
+  "light-load": "light load, slow",
+  "wear-rated": "wear rated",
+  "high-radial-load": "high radial load",
+  "load": "carries load",
+  "removable": "part lifts off",
+  "tool-free": "tool free",
+  "no-assembly": "one print",
+  "holds-angle": "holds angle",
+  "no-play": "no friction or play",
+  "often": "opened or used often",
+  "round": "round part",
+  "positions": "2-6 held positions",
+  "clamp": "clamp force",
+  "vibration": "vibration",
+  "one-way": "one way",
+  "sliding-lid": "sliding lid",
+  "precise": "precise",
+  "holds-unpowered": "holds load with power off",
+  "long-travel": "long travel",
+  "fast": "fast",
+  "timed": "dwell or timed motion",
+  "rocking": "rocking output",
+  "index": "360/n with a dwell",
+  "belt-tension": "belt tension",
+  "fine-offset": "fine offset",
+  "long-life": "long life",
+  "impact": "impact",
+  "replaceable": "replaceable",
+  "dust": "dust only",
+  "splash": "splash",
+  "immersion": "shallow water",
+  "cable-through": "wire through a wall",
+  "tracked": "tracked robot",
+  "grip": "tyre grip",
+  "no-bought-parts": "nothing bought"
+ },
+ "rows": [
+  {
+   "id": "press-fit-lip",
+   "problems": [
+    "hold-bearing"
+   ],
+   "mechanism": "Light press fit + shoulder/lip on one side",
+   "use_when": "Light radial load, no service",
+   "avoid_when": [
+    "service",
+    "no-bought-parts"
+   ],
+   "failure_mode": "Creep/heat loosens (PETG, nylon); PLA cracks if interference high; each removal weakens grip",
+   "load_check": "F3 (compare only; it over-predicts ~8x); measured 600 N press / 300 N pull",
+   "test_piece": "Stepped seat coupon (3+ diameters), re-check at 10-30 min and 24 h",
+   "parts": "Printed seat + bought bearing",
+   "source": "Kragujevac https://scidar.kg.ac.rs/bitstream/123456789/22638/1/M24-JovanovicPesic-Tribology%20in%20industry.pdf [O]; hex-3d-gon (URL not recorded; no cited sources); Sovol https://www.sovol3d.com/blogs/news/3d-printing-bearing-housings-how-to-design-and-fit-bearings-in-fdm-parts [O]. PT: HTM overnight deformation (anecdote)",
+   "label": "anecdote",
+   "ranges": {},
+   "limits": {},
+   "wants": [
+    "light-load"
+   ],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "captive-housing",
+   "problems": [
+    "hold-bearing"
+   ],
+   "mechanism": "Captive housing (lip over outer ring)",
+   "use_when": "Bearing must not move axially; one-time assembly",
+   "avoid_when": [
+    "service"
+   ],
+   "failure_mode": "Lip must flex in; cracks in PLA",
+   "load_check": "Lip shear/bending",
+   "test_piece": "Test piece with lip",
+   "parts": "Printed",
+   "source": "Sovol bearing housings (above) [O] -> https://www.sovol3d.com/blogs/news/3d-printing-bearing-housings-how-to-design-and-fit-bearings-in-fdm-parts",
+   "label": "KNOW",
+   "ranges": {},
+   "limits": {},
+   "wants": [
+    "axial-stop"
+   ],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "split-block",
+   "problems": [
+    "hold-bearing"
+   ],
+   "mechanism": "Split block / clamp (two halves + bolts)",
+   "use_when": "Service access, creep-prone material, big bearings",
+   "avoid_when": [
+    "no-bought-parts"
+   ],
+   "failure_mode": "Bolts loosen as plastic creeps",
+   "load_check": "Clamp load vs outer-ring crush",
+   "test_piece": "Clamp coupon",
+   "parts": "Printed + bolts",
+   "source": "Sovol bearing housings (above) [O] -> https://www.sovol3d.com/blogs/news/3d-printing-bearing-housings-how-to-design-and-fit-bearings-in-fdm-parts",
+   "label": "KNOW",
+   "ranges": {},
+   "limits": {},
+   "wants": [
+    "service",
+    "big-bearing"
+   ],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "retainer-plate",
+   "problems": [
+    "hold-bearing"
+   ],
+   "mechanism": "Screw-secured retainer plate",
+   "use_when": "Axial load, or a loosened press fit",
+   "avoid_when": [
+    "no-bought-parts"
+   ],
+   "failure_mode": "Boss pull-out",
+   "load_check": "Boss pull-out (P1)",
+   "test_piece": "Boss strip",
+   "parts": "Printed + bolts",
+   "source": "Sovol (above) [O]; hex-3d-gon (URL not recorded) -> https://www.sovol3d.com/blogs/news/3d-printing-bearing-housings-how-to-design-and-fit-bearings-in-fdm-parts",
+   "label": "KNOW snippet",
+   "ranges": {},
+   "limits": {},
+   "wants": [
+    "axial-load"
+   ],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "printed-bearing",
+   "problems": [
+    "hold-bearing"
+   ],
+   "mechanism": "Fully printed bearing",
+   "use_when": "Light, slow, no metal",
+   "avoid_when": [],
+   "failure_mode": "Wear, play",
+   "load_check": "not found",
+   "test_piece": "Print-in-place tolerance gauge",
+   "parts": "Printed",
+   "source": "https://www.printables.com/model/595082-print-in-place-bearings-with-tolerance-calibration [S/403]; Printables 431869 (URL not recorded)",
+   "label": "KNOW snippet",
+   "ranges": {},
+   "limits": {},
+   "wants": [
+    "light-load"
+   ],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "iglidur-printed",
+   "problems": [
+    "hold-bearing"
+   ],
+   "mechanism": "Printed iglidur I150-PF bush",
+   "use_when": "Moderate sliding, needs rated wear",
+   "avoid_when": [],
+   "failure_mode": "Max 65 C long term; \"relaxation not excluded\"; max pressure \"not tested\"",
+   "load_check": "igus pv method; no printed-I150 pv limit in the sheet",
+   "test_piece": "Print coupon",
+   "parts": "Filament bought, printed",
+   "source": "igus data sheet F-2-0034-A (URL not recorded) [O]",
+   "label": "KNOW",
+   "ranges": {},
+   "limits": {
+    "max_temp_c": [
+     null,
+     65
+    ]
+   },
+   "wants": [
+    "wear-rated"
+   ],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "igus-bush",
+   "problems": [
+    "hold-bearing"
+   ],
+   "mechanism": "igus bought plastic bush (iglidur)",
+   "use_when": "Dry sliding, moderate load",
+   "avoid_when": [
+    "no-bought-parts"
+   ],
+   "failure_mode": "PV exceeded; shaft finish",
+   "load_check": "pv (F6); iglidur G dry max 0.42 (material table) vs 0.60 (G1 page): variant matters",
+   "test_piece": "not given",
+   "parts": "Bought",
+   "source": "https://www.igus.eu/plain-bearing/wiki/px-v-value-and-lubrication ; https://www.igus.eu/plain-bearing/wiki/load",
+   "label": "KNOW-src",
+   "ranges": {},
+   "limits": {},
+   "wants": [
+    "wear-rated"
+   ],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "needle-roller",
+   "problems": [
+    "hold-bearing"
+   ],
+   "mechanism": "Needle / roller bearing",
+   "use_when": "High radial load, small diameter",
+   "avoid_when": [
+    "axial-load",
+    "no-bought-parts"
+   ],
+   "failure_mode": "Needs hardened shaft/race; no axial load",
+   "load_check": "Catalogue rating",
+   "test_piece": "not given",
+   "parts": "Bought",
+   "source": "https://link.springer.com/content/pdf/10.1007/s12541-019-00215-9.pdf (via search)",
+   "label": "KNOW snippet",
+   "ranges": {},
+   "limits": {},
+   "wants": [
+    "high-radial-load"
+   ],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "steel-pin-hole",
+   "problems": [
+    "hold-bearing"
+   ],
+   "mechanism": "Steel pin in bare printed hole",
+   "use_when": "Pivot, low speed, rare motion",
+   "avoid_when": [
+    "no-bought-parts"
+   ],
+   "failure_mode": "Hole wears oval; creep; undersized printed shaft broke (HTM)",
+   "load_check": "Bearing stress (F4), compare with MDPI table in 2.1",
+   "test_piece": "Run-in test on real part; pin strip: hole = pin + 0.3 to 0.6 mm (diametral)",
+   "parts": "Pin bought",
+   "source": "maintainer's test (PETG-CF, Bambu A1): 1.75 mm filament pin turns in a 2.3 mm hole, seized in 2.0 (parts/pin.py); HTM https://howtomechatronics.com/how-it-works/harmonic-vs-cycloidal-drive-designing-3d-printing-testing (anecdote). Wear data not found",
+   "label": "anecdote",
+   "ranges": {},
+   "limits": {},
+   "wants": [
+    "light-load"
+   ],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "cantilever-snap",
+   "problems": [
+    "lock-open-close"
+   ],
+   "mechanism": "Cantilever snap, constant section (lid latch, release tab)",
+   "use_when": "Assembled once or opened rarely; light hold; no hardware",
+   "avoid_when": [
+    "often"
+   ],
+   "failure_mode": "Root crack (strain too high); layer split if the arm is built along Z; creep loosens the hook over weeks",
+   "load_check": "F10. Repeated use: 60% of one-time strain. Z-built arm: halve it",
+   "test_piece": "Strip: 3 arm lengths x 2 hook depths; pull-off + 50 cycles (LA) / 20 snaps then pull (ST)",
+   "parts": "Printable",
+   "source": "Bayer https://fab.cba.mit.edu/classes/S62.12/people/vernelle.noel/Plastic_Snap_fit_design.pdf ; Formlabs https://formlabs.com/blog/designing-3d-printed-snap-fit-enclosures ; EN: https://formlabs.com/eu/blog/designing-snap-fit-enclosures",
+   "label": "KNOW",
+   "ranges": {},
+   "limits": {},
+   "wants": [],
+   "requires": [],
+   "library_part": "catch"
+  },
+  {
+   "id": "tapered-snap",
+   "problems": [
+    "lock-open-close"
+   ],
+   "mechanism": "Tapered cantilever snap",
+   "use_when": "Same, but needs more deflection",
+   "avoid_when": [],
+   "failure_mode": "Thin tip breaks",
+   "load_check": "y = 1.09 e l^2/h (~63% more than constant section)",
+   "test_piece": "Same",
+   "parts": "Printable",
+   "source": "Bayer (above) -> https://fab.cba.mit.edu/classes/S62.12/people/vernelle.noel/Plastic_Snap_fit_design.pdf",
+   "label": "KNOW",
+   "ranges": {},
+   "limits": {},
+   "wants": [],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "snap-often",
+   "problems": [
+    "lock-open-close"
+   ],
+   "mechanism": "Snap used often",
+   "use_when": "Repeated open/close",
+   "avoid_when": [],
+   "failure_mode": "Fatigue at the root",
+   "load_check": "60% of single-use strain",
+   "test_piece": "100-cycle test",
+   "parts": "Printable",
+   "source": "Bayer (above) -> https://fab.cba.mit.edu/classes/S62.12/people/vernelle.noel/Plastic_Snap_fit_design.pdf",
+   "label": "KNOW",
+   "ranges": {},
+   "limits": {},
+   "wants": [
+    "often"
+   ],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "annular-torsional",
+   "problems": [
+    "lock-open-close"
+   ],
+   "mechanism": "Annular / torsional snap",
+   "use_when": "Round caps (annular); lever on a torsion bar",
+   "avoid_when": [],
+   "failure_mode": "Ring hoop crack; torsion bar shears across layers",
+   "load_check": "not found for FDM (Bayer has a torsion shear-strain section)",
+   "test_piece": "Ring with 0.3/0.5/0.7 mm undercut",
+   "parts": "Printable",
+   "source": "Bayer (above) -> https://fab.cba.mit.edu/classes/S62.12/people/vernelle.noel/Plastic_Snap_fit_design.pdf",
+   "label": "KNOW",
+   "ranges": {},
+   "limits": {},
+   "wants": [
+    "round"
+   ],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "bump-detent",
+   "problems": [
+    "lock-open-close"
+   ],
+   "mechanism": "Printed bump detent (flex arm + bump)",
+   "use_when": "Knob or slider with 2-6 positions",
+   "avoid_when": [],
+   "failure_mode": "Arm takes a set (creep); bump wears flat",
+   "load_check": "As cantilever: strain under bump height; force P (F10)",
+   "test_piece": "Arm with 3 bump heights",
+   "parts": "Printable",
+   "source": "Bayer (above) -> https://fab.cba.mit.edu/classes/S62.12/people/vernelle.noel/Plastic_Snap_fit_design.pdf",
+   "label": "KNOW",
+   "ranges": {},
+   "limits": {},
+   "wants": [
+    "positions"
+   ],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "living-hinge",
+   "problems": [
+    "rotate-limited"
+   ],
+   "mechanism": "Printed living hinge",
+   "use_when": "Few cycles (PLA 163, PETG 857 tested); many cycles need PP or TPU",
+   "avoid_when": [],
+   "failure_mode": "Crack at the fold",
+   "load_check": "Pick by cycle count; outer strain F12 (INFER)",
+   "test_piece": "Strips 0.4/0.6/0.8 mm, fold to break",
+   "parts": "Printable (PP, TPU; PETG for few cycles)",
+   "source": "https://utw10945.utweb.utexas.edu/sites/default/files/2016/188-Balderrama-Armendariz.pdf ; https://www.hubs.com/knowledge-base/how-design-living-hinges-3d-printing/",
+   "label": "KNOW",
+   "ranges": {
+    "cycles": [
+     0,
+     857
+    ]
+   },
+   "limits": {},
+   "wants": [],
+   "requires": [
+    "no-assembly"
+   ],
+   "library_part": null
+  },
+  {
+   "id": "flexure-pivot",
+   "problems": [
+    "rotate-limited"
+   ],
+   "mechanism": "Printed flexure pivot",
+   "use_when": "Rotation < ~6 deg, no friction or play",
+   "avoid_when": [],
+   "failure_mode": "Strain over yield; axis in the wrong print direction; fatigue",
+   "load_check": "F11: e = t a/(2l); keep under ~0.024 (PLA/ABS)",
+   "test_piece": "Strip of 3 hinges with different t, cycled",
+   "parts": "Printed, hinge axis in the layer plane",
+   "source": "https://arxiv.org/abs/1509.05394",
+   "label": "KNOW",
+   "ranges": {
+    "rotation_deg": [
+     0,
+     6
+    ]
+   },
+   "limits": {},
+   "wants": [
+    "no-play"
+   ],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "bistable",
+   "problems": [
+    "lock-open-close"
+   ],
+   "mechanism": "Bistable / over-centre compliant",
+   "use_when": "Click action, two held positions",
+   "avoid_when": [],
+   "failure_mode": "Beam stress in snap-through; creep in the held position",
+   "load_check": "not found for FDM; one paper reports 36-92 MPa in a PLA grasper",
+   "test_piece": "Beam pair at 3 thicknesses",
+   "parts": "Printed (PETG over PLA)",
+   "source": "https://arxiv.org/pdf/2603.18559 ; https://makerworld.com/en/models/1185152-bistable-compliant-mechanism (licence limits; look only)",
+   "label": "KNOW",
+   "ranges": {},
+   "limits": {},
+   "wants": [
+    "positions"
+   ],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "leaf-spring",
+   "problems": [
+    "return-force"
+   ],
+   "mechanism": "Printed leaf / cantilever spring",
+   "use_when": "Short travel, light force, single use, snap-in",
+   "avoid_when": [],
+   "failure_mode": "Creep (force decays); cracks over strain limit or across layers",
+   "load_check": "Bayer 2.0-4% (PC values, not PLA/PETG); 60% for repeated use",
+   "test_piece": "One beam held deflected 8 h, then measured",
+   "parts": "Printed",
+   "source": "Bayer (above) -> https://fab.cba.mit.edu/classes/S62.12/people/vernelle.noel/Plastic_Snap_fit_design.pdf",
+   "label": "KNOW",
+   "ranges": {},
+   "limits": {},
+   "wants": [
+    "light-load"
+   ],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "compression-spring",
+   "problems": [
+    "return-force"
+   ],
+   "mechanism": "Bought compression spring + guided seat",
+   "use_when": "Any steady force, long life",
+   "avoid_when": [
+    "no-bought-parts"
+   ],
+   "failure_mode": "Buckles when free length > ~4-5 x D unguided; walks out of seat",
+   "load_check": "F18: rod = ID - 1.0; bore = OD + 1.5",
+   "test_piece": "Seat + spring cycled, held 24 h",
+   "parts": "Bought spring, printed seat + guide",
+   "source": "https://es.misumi-ec.com/pdf/fa/2014/P2_1881-1882_F80_EN.pdf ; https://www.leespring.com/int_learn_compression.asp ; https://www.efunda.com/designstandards/springs/spring_buckling.cfm",
+   "label": "KNOW",
+   "ranges": {},
+   "limits": {},
+   "wants": [
+    "long-life"
+   ],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "tpu-bumper",
+   "problems": [
+    "return-force"
+   ],
+   "mechanism": "TPU spring / bumper",
+   "use_when": "Short stop, impact, damping; not a constant-force spring",
+   "avoid_when": [],
+   "failure_mode": "Little strength under constant tension (one test); stiffness depends on speed",
+   "load_check": "No spring-rate data",
+   "test_piece": "Printed compression plate, measure force",
+   "parts": "Printed TPU",
+   "source": "https://3dgo.app/models/printables/534644 (snippet); https://makerworld.com/en/models/834972-test-plate-for-compression-spring-forces",
+   "label": "KNOW snippet",
+   "ranges": {},
+   "limits": {},
+   "wants": [
+    "impact"
+   ],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "rubber-band",
+   "problems": [
+    "return-force"
+   ],
+   "mechanism": "Rubber band / O-ring as spring",
+   "use_when": "Cheap replaceable return force",
+   "avoid_when": [
+    "no-bought-parts"
+   ],
+   "failure_mode": "Rubber ages; O-ring over-stretched",
+   "load_check": "O-ring stretch <= 5% for sealing; as a spring: not found",
+   "test_piece": "n/a",
+   "parts": "Bought",
+   "source": "https://o-ring.info/en/o-ring/technical%20handbook/15%20-%20eriks%20nv%20-%20o-ring%20technical%20handbook%20-%20o-ring%20assembling%20conditions.pdf (snippet)",
+   "label": "KNOW snippet",
+   "ranges": {},
+   "limits": {},
+   "wants": [
+    "replaceable"
+   ],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "bayonet",
+   "problems": [
+    "lock-open-close"
+   ],
+   "mechanism": "Bayonet / twist lock",
+   "use_when": "Round containers, repeated opening, no flex part",
+   "avoid_when": [],
+   "failure_mode": "Lugs shear (printed across layers); ramp wears; too tight or loose after 0.1 mm printer change",
+   "load_check": "Ramp F13; lug shear = F/(width x root length) (INFER)",
+   "test_piece": "Lid with 3 lug lengths, scaled 99.6/100/100.4%",
+   "parts": "Printable",
+   "source": "https://www.printables.com/model/1212321-soccer-ball-box (snippet); https://www.myminifactory.com/object/3d-print-customizable-bayonet-container-18162 (snippet)",
+   "label": "KNOW snippet",
+   "ranges": {},
+   "limits": {},
+   "wants": [
+    "round",
+    "often"
+   ],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "magnet-latch",
+   "problems": [
+    "lock-open-close"
+   ],
+   "mechanism": "Magnet latch",
+   "use_when": "Quiet tool-free hold, 1-10 N, no wear",
+   "avoid_when": [
+    "no-bought-parts"
+   ],
+   "failure_mode": "Falls out of pocket; force drops fast with any gap (wall, coating, tilt); thin steel plate saturates",
+   "load_check": "Catalogue \"Case 1\" pull x gap derate (read the pull-vs-distance chart)",
+   "test_piece": "Pocket with 0.4/0.6/0.8 mm front wall, pull with a gauge",
+   "parts": "Magnets bought, pocket printed",
+   "source": "https://www.kjmagnetics.com/blog/testing-magnet-strength ; https://www.kjmagnetics.com/blog/steel-thickness-and-magnetic-fields",
+   "label": "KNOW",
+   "ranges": {
+    "load_n": [
+     1,
+     10
+    ]
+   },
+   "limits": {},
+   "wants": [
+    "quiet",
+    "tool-free"
+   ],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "ball-catch",
+   "problems": [
+    "lock-open-close"
+   ],
+   "mechanism": "Ball catch / spring plunger detent",
+   "use_when": "Doors, panels; click hold 1-20 N; adjustable",
+   "avoid_when": [
+    "no-bought-parts"
+   ],
+   "failure_mode": "Printed seat wears; printed spring creeps; ball jumps out",
+   "load_check": "Release force F13 (INFER use); notch depth ~25-30% of ball dia (VENDOR)",
+   "test_piece": "Notch strip, 3 depths, 100 clicks",
+   "parts": "Plunger bought (printed ball + spring is weak)",
+   "source": "https://www.firgelliauto.com/blogs/mechanisms/detent ; https://makerworld.com/models/2223249 (snippet)",
+   "label": "VENDOR",
+   "ranges": {
+    "load_n": [
+     1,
+     20
+    ]
+   },
+   "limits": {},
+   "wants": [
+    "positions"
+   ],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "toggle-latch",
+   "problems": [
+    "lock-open-close"
+   ],
+   "mechanism": "Over-centre draw / toggle latch",
+   "use_when": "Clamp force tool-free; vibration",
+   "avoid_when": [],
+   "failure_mode": "Pivot pin shear; hook snaps across layers; goes under-centre if hook too high",
+   "load_check": "Lever-ratio clamp force (INFER); pin double shear F4; toggle force F15",
+   "test_piece": "Latch with 3 hook heights, scale clamp force; latch held 24 h under load (MO)",
+   "parts": "Printed body + 3 mm steel pins, or print-in-place",
+   "source": "https://printables.com/model/198770-toggle-latch-with-cad (snippet); https://3dgo.app/models/printables/1548353 (snippet); https://makerworld.com/en/models/1054989-self-locking-toggle-latch (snippet); https://www.printables.com/model/130254-sturdy-print-in-place-draw-latch (403); dead point: https://www.cs.cmu.edu/~rapidproto/mechanisms/chpt5.html",
+   "label": "KNOW snippet",
+   "ranges": {},
+   "limits": {},
+   "wants": [
+    "clamp",
+    "vibration",
+    "tool-free"
+   ],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "ratchet-pawl",
+   "problems": [
+    "lock-open-close"
+   ],
+   "mechanism": "Ratchet and pawl",
+   "use_when": "One-way advance, tool handles, tensioners",
+   "avoid_when": [],
+   "failure_mode": "Pawl tip rounds; pawl spring creeps; tooth root shears",
+   "load_check": "Tooth root bending + pawl arm strain; pawl angle 1-2 deg under tooth angle (metal patent)",
+   "test_piece": "Gear with 3 tooth sizes, 200 clicks",
+   "parts": "Printable (strong ones use a printed leaf spring)",
+   "source": "https://www.printables.com/model/850568-hexbit-ratchet-v1 ; https://www.printables.com/model/230516-print-in-place-palm-ratchet-screwdriver-knob ; https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/6988429",
+   "label": "KNOW",
+   "ranges": {},
+   "limits": {},
+   "wants": [
+    "one-way"
+   ],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "slide-lock",
+   "problems": [
+    "lock-open-close",
+    "linear"
+   ],
+   "mechanism": "Slide lock (sliding lid or catch)",
+   "use_when": "Lid slides in a dovetail; stop it sliding back",
+   "avoid_when": [],
+   "failure_mode": "Dovetail binds (needs 0.12 mm on a calibrated printer, LA); catch arm breaks",
+   "load_check": "Catch arm as cantilever; dovetail shear (INFER)",
+   "test_piece": "Dovetail strip 0.10/0.15/0.20/0.25",
+   "parts": "Printable",
+   "source": "https://www.printables.com/model/339268-box-with-sliding-lid ; https://www.myminifactory.com/object/3d-print-105593 ; https://makerworld.com/models/711423 (snippet)",
+   "label": "KNOW snippet",
+   "ranges": {},
+   "limits": {},
+   "wants": [
+    "sliding-lid"
+   ],
+   "requires": [],
+   "library_part": "dovetail"
+  },
+  {
+   "id": "quick-release-pin",
+   "problems": [
+    "lock-open-close"
+   ],
+   "mechanism": "Quick-release pin (ball-lock or pin + clip)",
+   "use_when": "Parts that come apart often in the field",
+   "avoid_when": [],
+   "failure_mode": "Printed ball-retainer lip too thin; wire clip lost",
+   "load_check": "Pin double shear F4; hole bearing (INFER)",
+   "test_piece": "Pin with 3 clip depths",
+   "parts": "Ball-lock bought; printed pin + clip possible; printed ball-lock not found",
+   "source": "https://www.mcmaster.com/products/stainless-steel-ball-lock-pins ; https://patents.google.com/patent/US6386789",
+   "label": "KNOW",
+   "ranges": {},
+   "limits": {},
+   "wants": [
+    "often",
+    "tool-free"
+   ],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "rod-pivot",
+   "problems": [
+    "rotate-limited"
+   ],
+   "mechanism": "Rod / screw pivot (separate pin: filament, wire, screw)",
+   "use_when": "Anything with load; lid that must come off; best default",
+   "avoid_when": [
+    "no-bought-parts"
+   ],
+   "failure_mode": "Hole wallows out; pin bends; hole too tight (a 2.0 mm hole seized a 1.75 mm pin in PETG-CF, 2.3 turned)",
+   "load_check": "Pin bending; double shear and bearing F4",
+   "test_piece": "Hole strip: hole = pin + 0.3 to 0.6 mm (diametral)",
+   "parts": "Printable + bought pin",
+   "source": "maintainer's test (PETG-CF, Bambu A1): 1.75 mm filament pin turns in a 2.3 mm hole, seized in 2.0 (parts/pin.py); https://www.printables.com/model/1199647-case-with-hinged-lid-compact-print-in-place-design (snippet)",
+   "label": "KNOW snippet",
+   "ranges": {},
+   "limits": {},
+   "wants": [
+    "load",
+    "removable"
+   ],
+   "requires": [],
+   "library_part": "pin"
+  },
+  {
+   "id": "pip-barrel-hinge",
+   "problems": [
+    "rotate-limited"
+   ],
+   "mechanism": "Print-in-place barrel hinge",
+   "use_when": "Toy, box, no assembly, light load",
+   "avoid_when": [
+    "load"
+   ],
+   "failure_mode": "Fuses (gap too small); pin shears if printed standing; first-layer squish",
+   "load_check": "Pin shear across layers; lay pin flat or use 4+ perimeters (VENDOR)",
+   "test_piece": "Five clearances 0.10-0.30 in one print",
+   "parts": "Printable",
+   "source": "https://makerworld.com/en/models/388977 ; https://www.printables.com/model/53276-parametric-print-in-place-tolerance-test ; https://www.snapmaker.com/blog/3d-printed-hinges/",
+   "label": "VENDOR",
+   "ranges": {},
+   "limits": {},
+   "wants": [
+    "no-assembly"
+   ],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "snap-in-hinge",
+   "problems": [
+    "rotate-limited"
+   ],
+   "mechanism": "Snap-in hinge (pin snaps into a C-clip bore)",
+   "use_when": "Lid that lifts off; tool-free",
+   "avoid_when": [],
+   "failure_mode": "C-clip arms creep open; pin pops out under side load",
+   "load_check": "Snap-in force F10; retention in the opening direction",
+   "test_piece": "Bore with 3 lip heights",
+   "parts": "Printable",
+   "source": "https://forums.autodesk.com/t5/fusion-design-validate-document/designing-removable-hinge-on-box-for-3d-printing/td-p/12789819 ; https://www.makerworld.com/en/models/2834638 (snippet)",
+   "label": "KNOW snippet",
+   "ranges": {},
+   "limits": {},
+   "wants": [
+    "removable",
+    "tool-free"
+   ],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "friction-hinge",
+   "problems": [
+    "rotate-limited"
+   ],
+   "mechanism": "Friction hinge (set torque)",
+   "use_when": "Screen, flap or arm that holds any angle",
+   "avoid_when": [],
+   "failure_mode": "Printed friction wears, torque drops or varies",
+   "load_check": "Torque = weight x lever arm (INFER); Reell target 0.28-0.65 N m",
+   "test_piece": "O-ring squeeze strip, torque by hanging weights",
+   "parts": "Printed with TPU/O-ring core, or bought",
+   "source": "https://makerworld.com/models/1621388 (snippet); https://reell.com/node/85 (snippet)",
+   "label": "KNOW snippet",
+   "ranges": {},
+   "limits": {},
+   "wants": [
+    "holds-angle"
+   ],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "spur-gear",
+   "problems": [
+    "rotate-continuous",
+    "reduce-speed"
+   ],
+   "mechanism": "Spur gear pair",
+   "use_when": "Ratio <= ~5 per stage, shafts close",
+   "avoid_when": [
+    "far-shafts"
+   ],
+   "failure_mode": "Tooth bending, wear, noise, impulse at engagement; PLA melts (VDI 2736 test)",
+   "load_check": "Lewis F19 (no printed allowable stress)",
+   "test_piece": "not given (PT: coupon/break test)",
+   "parts": "Yes; min 18 teeth, module 0.5-1.2",
+   "source": "https://arxiv.org/html/2510.07197v1 ; Dennig https://digitalcollection.zhaw.ch/handle/11475/20460",
+   "label": "KNOW-src",
+   "ranges": {
+    "ratio": [
+     0,
+     5
+    ]
+   },
+   "limits": {},
+   "wants": [],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "helical",
+   "problems": [
+    "rotate-continuous"
+   ],
+   "mechanism": "Helical",
+   "use_when": "Quieter, more load than spur",
+   "avoid_when": [
+    "no-thrust-bearing"
+   ],
+   "failure_mode": "Axial thrust needs a thrust bearing",
+   "load_check": "Lewis on normal module; thrust load",
+   "test_piece": "not given",
+   "parts": "Yes",
+   "source": "https://hackaday.com/2024/06/12/studying-the-finer-points-of-3d-printed-gears",
+   "label": "KNOW-src",
+   "ranges": {},
+   "limits": {},
+   "wants": [
+    "quiet",
+    "more-load"
+   ],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "herringbone",
+   "problems": [
+    "rotate-continuous"
+   ],
+   "mechanism": "Herringbone",
+   "use_when": "Helical without thrust; print-friendly",
+   "avoid_when": [],
+   "failure_mode": "Centre split must be accurate; layer line vs tooth",
+   "load_check": "As helical",
+   "test_piece": "not given",
+   "parts": "Yes; HTM recommends \"where possible\"; infill >= 35%, 5 walls",
+   "source": "same Hackaday link -> https://hackaday.com/2024/06/12/studying-the-finer-points-of-3d-printed-gears",
+   "label": "KNOW-src",
+   "ranges": {},
+   "limits": {},
+   "wants": [
+    "quiet",
+    "more-load"
+   ],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "gt2-belt",
+   "problems": [
+    "rotate-continuous",
+    "reduce-speed",
+    "transfer-distance"
+   ],
+   "mechanism": "GT2/HTD belt",
+   "use_when": "Long centre distance, low backlash, speed; 2:1-5:1 per stage",
+   "avoid_when": [
+    "compact",
+    "no-bought-parts"
+   ],
+   "failure_mode": "Tension loads the shaft bearing; skips if loose (70% eff loose, 95-97% tensioned); belt back wears on tensioner",
+   "load_check": "F20 (Gates)",
+   "test_piece": "not given",
+   "parts": "Belts bought; pulleys printed for light load (INFER)",
+   "source": "https://howtomechatronics.com/how-it-works/what-is-the-best-3d-printed-drive-for-your-next-robotic-project/ ; https://gates.com/content/dam/gates/home/knowledge-center/mectrol/design-manuals/BeltSizingGuide.pdf",
+   "label": "anecdote",
+   "ranges": {
+    "ratio": [
+     2,
+     5
+    ]
+   },
+   "limits": {},
+   "wants": [
+    "far-shafts",
+    "low-backlash",
+    "efficiency"
+   ],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "set-screw-round",
+   "problems": [
+    "shaft-to-hub"
+   ],
+   "mechanism": "Hub on round shaft with set screw",
+   "use_when": "Very low torque only",
+   "avoid_when": [
+    "torque",
+    "no-bought-parts"
+   ],
+   "failure_mode": "Screw slips on a round shaft",
+   "load_check": "Friction only",
+   "test_piece": "Hub on shaft, torque by hand",
+   "parts": "Printed + insert + screw",
+   "source": "https://web.mae.ufl.edu/designlab/Lab%20Assignments/EML2322L-Mechanical%20Power%20Transmission.pdf (snippet)",
+   "label": "KNOW snippet",
+   "ranges": {},
+   "limits": {},
+   "wants": [],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "d-bore",
+   "problems": [
+    "shaft-to-hub"
+   ],
+   "mechanism": "D-bore / flat shaft + set screw on the flat (also key, spline)",
+   "use_when": "Torque above friction grip",
+   "avoid_when": [
+    "no-bought-parts"
+   ],
+   "failure_mode": "Bore too tight/loose; D-flat creeps or rounds off; key crushes plastic hub",
+   "load_check": "Torsion F14; key bearing + shear F4; shaft-flat shear not found",
+   "test_piece": "Bore at +0.0/+0.2/+0.4 strip",
+   "parts": "Printed hub (heat-set M3); metal shaft",
+   "source": "https://github.com/Roger-random/Sawppy_Rover/blob/master/docs/Print%20Wheel%20Hub.md ; https://portfolio.wcu.edu/edwhite5/?p=538 (snippet, anecdote)",
+   "label": "anecdote",
+   "ranges": {},
+   "limits": {},
+   "wants": [
+    "torque"
+   ],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "printed-shaft",
+   "problems": [
+    "shaft-to-hub"
+   ],
+   "mechanism": "Round vs flat/D printed shaft in torsion",
+   "use_when": "Carry torque on a printed shaft",
+   "avoid_when": [],
+   "failure_mode": "Layers shear along the print plane; D-shaft has a stress peak",
+   "load_check": "F14",
+   "test_piece": "Torque coupon",
+   "parts": "Printable or bought",
+   "source": "https://jackson.engr.tamu.edu/wp-content/uploads/sites/229/2023/03/Roarks-formulas-for-stress-and-strain.pdf ; https://ae.msstate.edu/tupas/SA2/TableA6-3.html",
+   "label": "KNOW",
+   "ranges": {},
+   "limits": {},
+   "wants": [],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "clamp-collar",
+   "problems": [
+    "shaft-to-hub"
+   ],
+   "mechanism": "Clamp collar (split)",
+   "use_when": "Axial stop on a shaft",
+   "avoid_when": [
+    "no-bought-parts"
+   ],
+   "failure_mode": "Slips; screw strips; cracks at the split",
+   "load_check": "Holding torque not found",
+   "test_piece": "Collar on the real shaft, torque to slip",
+   "parts": "Printed + screw",
+   "source": "https://www.printables.com/model/1434328-shaft-collar-clamping-collar-kit",
+   "label": "KNOW",
+   "ranges": {},
+   "limits": {},
+   "wants": [
+    "axial-stop"
+   ],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "planetary-1",
+   "problems": [
+    "reduce-speed"
+   ],
+   "mechanism": "Planetary, 1 stage",
+   "use_when": "3:1-7.2:1",
+   "avoid_when": [],
+   "failure_mode": "Low ratio ceiling; 0.59 deg backlash measured",
+   "load_check": "Lewis on the sun gear F19",
+   "test_piece": "not given",
+   "parts": "Yes; 60-80% eff printed",
+   "source": "https://arxiv.org/html/2510.07197v1",
+   "label": "KNOW-src",
+   "ranges": {
+    "ratio": [
+     3,
+     7.2
+    ]
+   },
+   "limits": {},
+   "wants": [
+    "efficiency"
+   ],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "cpg",
+   "problems": [
+    "reduce-speed"
+   ],
+   "mechanism": "Compound planetary (CPG)",
+   "use_when": "7.2:1-15:1 (to 18:1)",
+   "avoid_when": [],
+   "failure_mode": "~60% eff; 2.6 deg backlash",
+   "load_check": "Lewis",
+   "test_piece": "not given",
+   "parts": "Yes",
+   "source": "same -> https://arxiv.org/html/2510.07197v1",
+   "label": "KNOW-src",
+   "ranges": {
+    "ratio": [
+     7.2,
+     15
+    ]
+   },
+   "limits": {},
+   "wants": [],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "planetary-2",
+   "problems": [
+    "reduce-speed"
+   ],
+   "mechanism": "Double-stage planetary",
+   "use_when": "15:1-32:1",
+   "avoid_when": [],
+   "failure_mode": "Length; efficiency multiplies down",
+   "load_check": "Lewis",
+   "test_piece": "not given",
+   "parts": "Yes",
+   "source": "same -> https://arxiv.org/html/2510.07197v1",
+   "label": "KNOW-src",
+   "ranges": {
+    "ratio": [
+     15,
+     32
+    ]
+   },
+   "limits": {},
+   "wants": [],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "wolfrom",
+   "problems": [
+    "reduce-speed"
+   ],
+   "mechanism": "Wolfrom (WPG)",
+   "use_when": "4:1-60:1; only type beyond 32:1",
+   "avoid_when": [
+    "efficiency"
+   ],
+   "failure_mode": "Low efficiency at high ratio (INFER)",
+   "load_check": "Lewis",
+   "test_piece": "not given",
+   "parts": "Yes",
+   "source": "same -> https://arxiv.org/html/2510.07197v1",
+   "label": "KNOW-src",
+   "ranges": {
+    "ratio": [
+     4,
+     60
+    ]
+   },
+   "limits": {},
+   "wants": [],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "cycloidal",
+   "problems": [
+    "reduce-speed"
+   ],
+   "mechanism": "Cycloidal",
+   "use_when": ">= ~10:1, flat form, shocks, no tight efficiency target, bought bearings at eccentric and pins",
+   "avoid_when": [
+    "efficiency",
+    "low-backlash",
+    "no-bought-parts"
+   ],
+   "failure_mode": "Efficiency 55-92% depending on fit; backlash 60-150 arcmin, grows with wear (n=3 reports); single disc vibrates; eccentric contact wears",
+   "load_check": "Disc-pin contact + pin bending; no printed formula found",
+   "test_piece": "not given",
+   "parts": "Yes, with bought bearings",
+   "source": "https://www.machinedesign.com/news/comparing-cycloidal-and-planetary-gearboxes ; https://howtomechatronics.com/how-it-works/harmonic-vs-cycloidal-drive-designing-3d-printing-testing ; https://howtomechatronics.com/how-it-works/what-is-the-best-3d-printed-drive-for-your-next-robotic-project/ ; https://arxiv.org/abs/2504.17249 ; https://hackaday.com/2026/08/01/testing-a-3d-printed-cycloidal-gearbox-design/ ; https://arxiv.org/html/2410.16591v2",
+   "label": "INFER",
+   "ranges": {
+    "ratio": [
+     10,
+     null
+    ]
+   },
+   "limits": {},
+   "wants": [],
+   "requires": [
+    "compact",
+    "shock"
+   ],
+   "library_part": null
+  },
+  {
+   "id": "strain-wave",
+   "problems": [
+    "reduce-speed"
+   ],
+   "mechanism": "Strain wave (harmonic)",
+   "use_when": "Near-zero backlash, small; steel flex spline bought",
+   "avoid_when": [
+    "no-bought-parts"
+   ],
+   "failure_mode": "PLA flex spline deformed overnight and failed at once",
+   "load_check": "Flex spline fatigue not found",
+   "test_piece": "not given",
+   "parts": "Printed: research-grade only",
+   "source": "https://howtomechatronics.com/how-it-works/harmonic-vs-cycloidal-drive-designing-3d-printing-testing ; https://asme.org/topics-resources/content/cycloidal-reducer-technology-provides-high-precision-motion-and-positioning-control (vendor)",
+   "label": "anecdote",
+   "ranges": {},
+   "limits": {},
+   "wants": [],
+   "requires": [
+    "low-backlash"
+   ],
+   "library_part": null
+  },
+  {
+   "id": "lead-screw",
+   "problems": [
+    "convert-motion",
+    "linear"
+   ],
+   "mechanism": "Lead screw (T8 / trapezoidal)",
+   "use_when": "Precise; holds load unpowered (self-lock depends on lead and friction)",
+   "avoid_when": [],
+   "failure_mode": "Wear; no printed-nut efficiency data",
+   "load_check": "Thread shear, buckling: not found",
+   "test_piece": "not given",
+   "parts": "Printed nut possible",
+   "source": "https://blog.igus.eu/?p=16083 ; https://press.igus.eu/?p=1411 (vendor)",
+   "label": "VENDOR",
+   "ranges": {},
+   "limits": {},
+   "wants": [
+    "precise",
+    "holds-unpowered"
+   ],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "belt-linear",
+   "problems": [
+    "convert-motion",
+    "linear"
+   ],
+   "mechanism": "Belt (linear)",
+   "use_when": "Long travel, fast",
+   "avoid_when": [
+    "no-bought-parts"
+   ],
+   "failure_mode": "Stretch; skips when loose",
+   "load_check": "F20",
+   "test_piece": "not given",
+   "parts": "Belt bought",
+   "source": "HTM best-drive (above) -> https://howtomechatronics.com/how-it-works/what-is-the-best-3d-printed-drive-for-your-next-robotic-project/",
+   "label": "anecdote",
+   "ranges": {},
+   "limits": {},
+   "wants": [
+    "long-travel",
+    "fast"
+   ],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "slider-crank",
+   "problems": [
+    "convert-motion"
+   ],
+   "mechanism": "Slider-crank",
+   "use_when": "Rotary to straight line, stroke = 2r",
+   "avoid_when": [],
+   "failure_mode": "Rod obliquity; dead centre; slider binds in guide",
+   "load_check": "F16; keep r/L small (pumps < 1/4); pin shear F4",
+   "test_piece": "Slider in its guide at real clearance",
+   "parts": "Printed crank + rod; guide printed or bought",
+   "source": "https://en.wikipedia.org/wiki/Slider-crank_linkage ; https://ocw.metu.edu.tr/pluginfile.php/3960/mod_resource/content/9/ch7/7-2.htm",
+   "label": "KNOW",
+   "ranges": {},
+   "limits": {},
+   "wants": [],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "cam-follower",
+   "problems": [
+    "convert-motion"
+   ],
+   "mechanism": "Cam + follower",
+   "use_when": "Non-sinusoidal motion, dwell, timed action",
+   "avoid_when": [],
+   "failure_mode": "Pressure angle too high (jams); sharp curve; surface wear",
+   "load_check": "Max pressure angle <= 30 deg translating, <= 45 deg swinging; contact stress not found",
+   "test_piece": "Cam + follower turned a full turn by hand",
+   "parts": "Printed cam; bought roller if wear matters",
+   "source": "https://online.flippingbook.com/view/954046886/1035/ (snippet); https://www.globalspec.com/reference/54766/203279/cam-design-and-manufacturing-handbook (not read)",
+   "label": "KNOW snippet",
+   "ranges": {},
+   "limits": {},
+   "wants": [
+    "timed"
+   ],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "crank-rocker",
+   "problems": [
+    "convert-motion"
+   ],
+   "mechanism": "Four-bar crank-rocker (Grashof)",
+   "use_when": "Rotary input, rocking output, fixed sweep",
+   "avoid_when": [],
+   "failure_mode": "Transmission angle too low (jams); dead point at alignment; pin hole wear; play adds up per joint",
+   "load_check": "s+l <= p+q; min transmission angle >= 45 deg for power (one source), check at crank 0 and 180; pin F4",
+   "test_piece": "Link pair with pin at real clearance, 1000 cycles",
+   "parts": "Printed links + pins",
+   "source": "https://www.cs.cmu.edu/~rapidproto/mechanisms/chpt5.html ; https://www.u.arizona.edu/~pen/ame352/Notes%20PDF/1%20Fundamentals.pdf",
+   "label": "KNOW",
+   "ranges": {},
+   "limits": {},
+   "wants": [
+    "rocking"
+   ],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "double-rocker",
+   "problems": [
+    "convert-motion"
+   ],
+   "mechanism": "Four-bar non-Grashof (double rocker)",
+   "use_when": "Both links rock, no full turn",
+   "avoid_when": [],
+   "failure_mode": "Needs transmission angle check",
+   "load_check": "Same angle check",
+   "test_piece": "As above",
+   "parts": "Printed",
+   "source": "CMU (above) -> https://www.cs.cmu.edu/~rapidproto/mechanisms/chpt5.html",
+   "label": "KNOW",
+   "ranges": {},
+   "limits": {},
+   "wants": [
+    "rocking"
+   ],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "toggle",
+   "problems": [
+    "convert-motion"
+   ],
+   "mechanism": "Toggle / over-centre",
+   "use_when": "Hold a position without power; clamp or latch",
+   "avoid_when": [],
+   "failure_mode": "Slips back through centre without a hard stop; stop creeps; huge pin loads near centre",
+   "load_check": "F15; check pin + stop at worst angle",
+   "test_piece": "Latch pair held 24 h under load",
+   "parts": "Printed",
+   "source": "CMU (above); force formula unsourced (INFER) -> https://www.cs.cmu.edu/~rapidproto/mechanisms/chpt5.html",
+   "label": "INFER",
+   "ranges": {},
+   "limits": {},
+   "wants": [
+    "holds-unpowered",
+    "clamp"
+   ],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "geneva",
+   "problems": [
+    "convert-motion"
+   ],
+   "mechanism": "Geneva (external)",
+   "use_when": "Index by 360/n with a dwell",
+   "avoid_when": [],
+   "failure_mode": "Jerk at pin entry; loose pin (press-fit pins loosen, anecdote); lock disc wear",
+   "load_check": "n >= 3; F21",
+   "test_piece": "Wheel + driver, 1 rev x 20",
+   "parts": "Printed wheel; pin printed or bought",
+   "source": "https://en.wikipedia.org/wiki/Geneva_drive ; https://makerworld.com/models/535041 ; https://www.myminifactory.com/object/geneva-assembly-41195",
+   "label": "KNOW",
+   "ranges": {},
+   "limits": {},
+   "wants": [
+    "index"
+   ],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "swing-idler",
+   "problems": [
+    "adjust"
+   ],
+   "mechanism": "Swing-arm idler / pivot tensioner",
+   "use_when": "Belt tension, tool-free",
+   "avoid_when": [
+    "no-bought-parts"
+   ],
+   "failure_mode": "Arm creeps under load",
+   "load_check": "GT2 tension in N not found",
+   "test_piece": "Arm on pivot",
+   "parts": "Printed arm + thumbscrew",
+   "source": "https://wiki.openastrotech.com/OpenAstroTracker/Mods/ImprovedRAMount (snippet)",
+   "label": "KNOW snippet",
+   "ranges": {},
+   "limits": {},
+   "wants": [
+    "belt-tension"
+   ],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "inline-tensioner",
+   "problems": [
+    "adjust"
+   ],
+   "mechanism": "Printed inline tensioner",
+   "use_when": "Closed belt loop",
+   "avoid_when": [
+    "no-bought-parts"
+   ],
+   "failure_mode": "Printed nut threads strip",
+   "load_check": "Thread shear",
+   "test_piece": "Thread piece",
+   "parts": "Printed (+ metal nut)",
+   "source": "https://www.printables.com/model/221782-fully-printable-adjustable-inline-gt2-belt-tension",
+   "label": "KNOW",
+   "ranges": {},
+   "limits": {},
+   "wants": [
+    "belt-tension"
+   ],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "eccentric-spacer",
+   "problems": [
+    "adjust"
+   ],
+   "mechanism": "Eccentric spacer",
+   "use_when": "Fine repeatable offset (V-wheel preload)",
+   "avoid_when": [
+    "no-bought-parts"
+   ],
+   "failure_mode": "Spacer turns on its own",
+   "load_check": "Up to 1.5 mm offset",
+   "test_piece": "n/a",
+   "parts": "Bought metal",
+   "source": "https://openbuildspartstore.com/eccentric-spacer/",
+   "label": "VENDOR",
+   "ranges": {
+    "travel_mm": [
+     0,
+     1.5
+    ]
+   },
+   "limits": {},
+   "wants": [
+    "fine-offset"
+   ],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "eccentric-cam-clamp",
+   "problems": [
+    "adjust"
+   ],
+   "mechanism": "Eccentric cam clamp",
+   "use_when": "Tool-free clamp",
+   "avoid_when": [],
+   "failure_mode": "PLA creep; handle breaks",
+   "load_check": "not found",
+   "test_piece": "Clamp on real part, 24 h",
+   "parts": "Printed",
+   "source": "https://www.printables.com/model/485061-eccentric-cam-clamps (anecdote comments)",
+   "label": "anecdote",
+   "ranges": {},
+   "limits": {},
+   "wants": [
+    "clamp",
+    "tool-free"
+   ],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "rim-tpu-tyre",
+   "problems": [
+    "roll-on-ground"
+   ],
+   "mechanism": "PETG rim + TPU 95A tyre",
+   "use_when": "RC or robot wheel with grip",
+   "avoid_when": [],
+   "failure_mode": "Tyre out of balance (infill); slips on rim; low grip at full throttle",
+   "load_check": "Hex/shaft drive stress; tyre press fit",
+   "test_piece": "One wheel on the motor, 10 min",
+   "parts": "Printed both",
+   "source": "https://www.makerworld.com/en/models/2700030",
+   "label": "anecdote",
+   "ranges": {},
+   "limits": {},
+   "wants": [
+    "grip"
+   ],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "airless-tpu",
+   "problems": [
+    "roll-on-ground"
+   ],
+   "mechanism": "Airless TPU lattice tyre",
+   "use_when": "No puncture, scale RC",
+   "avoid_when": [
+    "grip"
+   ],
+   "failure_mode": "Low grip at full throttle (one test)",
+   "load_check": "none sourced",
+   "test_piece": "One tyre",
+   "parts": "Printed TPU, 0-15% infill",
+   "source": "https://www.hackster.io/eugene-tkachenko/i-tested-3d-printed-airless-rc-tires-here-s-what-happened-caf309 ; https://www.printables.com/model/809232-airless-style-tfd-rear-tires-rmrrf",
+   "label": "anecdote",
+   "ranges": {},
+   "limits": {},
+   "wants": [],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "e-clip",
+   "problems": [
+    "shaft-to-hub"
+   ],
+   "mechanism": "E-clip on grooved shaft",
+   "use_when": "Hold a wheel axially",
+   "avoid_when": [
+    "no-bought-parts"
+   ],
+   "failure_mode": "Groove too shallow; clip loose on printed shaft",
+   "load_check": "Stop only; groove load-side radius <= 0.1 T",
+   "test_piece": "Groove strip",
+   "parts": "Bought clip; groove machined or printed",
+   "source": "https://www.westfieldfasteners.co.uk/Standards/Clip-EClip.html ; https://www.rotorclip.com/wp-content/uploads/2023/06/de.pdf",
+   "label": "KNOW",
+   "ranges": {},
+   "limits": {},
+   "wants": [
+    "axial-stop"
+   ],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "printed-cap",
+   "problems": [
+    "shaft-to-hub"
+   ],
+   "mechanism": "Printed cap / collar axle retention",
+   "use_when": "No bought parts",
+   "avoid_when": [],
+   "failure_mode": "Cap pops off; shaft wears",
+   "load_check": "not found",
+   "test_piece": "Cap pulled by hand",
+   "parts": "Printed",
+   "source": "collar kit https://www.printables.com/model/1434328-shaft-collar-clamping-collar-kit",
+   "label": "KNOW",
+   "ranges": {},
+   "limits": {},
+   "wants": [
+    "axial-stop"
+   ],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "track-links",
+   "problems": [
+    "roll-on-ground"
+   ],
+   "mechanism": "Track links with pin joints",
+   "use_when": "Tracked robot",
+   "avoid_when": [
+    "no-bought-parts"
+   ],
+   "failure_mode": "Dirt packs the sprocket; pin sizing; PLA wear",
+   "load_check": "not found",
+   "test_piece": "3-link strip, pull test",
+   "parts": "Printed links + 2 mm bought rod pins",
+   "source": "https://howtomechatronics.com/projects/fully-3d-printed-tank-tracked-robot-platform/ ; https://indico.fnal.gov/event/60714/contributions/272516/attachments/170032/228657/Elijah%20Wilkinson%20CCI%20Final%20Paper.pdf ; https://printables.com/model/613519-tputpe-printed-tank-tracks",
+   "label": "KNOW",
+   "ranges": {},
+   "limits": {},
+   "wants": [],
+   "requires": [
+    "tracked"
+   ],
+   "library_part": null
+  },
+  {
+   "id": "plain-lip",
+   "problems": [
+    "seal"
+   ],
+   "mechanism": "Plain lid lip, no gasket",
+   "use_when": "Indoor, dust only",
+   "avoid_when": [],
+   "failure_mode": "Dust and drips pass the seam; no rating",
+   "load_check": "none",
+   "test_piece": "Lid-fit coupon",
+   "parts": "Printed",
+   "source": "https://formlabs.com/eu/blog/designing-snap-fit-enclosures (no lip number)",
+   "label": "KNOW",
+   "ranges": {},
+   "limits": {},
+   "wants": [
+    "dust"
+   ],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "tpu-gasket",
+   "problems": [
+    "seal"
+   ],
+   "mechanism": "Printed TPU gasket in groove",
+   "use_when": "Splash, low pressure",
+   "avoid_when": [],
+   "failure_mode": "All four printed gaskets leaked at low pressure (Prusa)",
+   "load_check": "Squeeze % F22",
+   "test_piece": "Gasket + lid coupon, water, paper towel",
+   "parts": "Printed",
+   "source": "https://blog.prusa3d.com/watertight-3d-printing-part-2_53638/index.md",
+   "label": "KNOW",
+   "ranges": {},
+   "limits": {},
+   "wants": [
+    "splash"
+   ],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "o-ring-groove",
+   "problems": [
+    "seal"
+   ],
+   "mechanism": "Bought O-ring in printed face groove",
+   "use_when": "Splash to shallow immersion",
+   "avoid_when": [
+    "no-bought-parts"
+   ],
+   "failure_mode": "Water seeps through layer lines in the wall; groove too narrow",
+   "load_check": "Groove depth/squeeze F22, corner radius",
+   "test_piece": "Groove coupon with 2-3 O-ring sizes",
+   "parts": "O-ring bought, groove printed",
+   "source": "https://Hackaday.io/project/174011-water-resistant-3d-printed-enclosures (anecdote); https://formlabs.com/uk/white-papers/3d-printing-watertight-enclosures-and-pressure-testing-results/ (resin, not FDM)",
+   "label": "anecdote",
+   "ranges": {},
+   "limits": {},
+   "wants": [
+    "splash",
+    "immersion"
+   ],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "dense-walls",
+   "problems": [
+    "seal"
+   ],
+   "mechanism": "Dense walls (4+ perimeters, more flow)",
+   "use_when": "Tank or vase walls, shallow water",
+   "avoid_when": [],
+   "failure_mode": "Seams between layers; top/bottom skin; untreated PETG leaked",
+   "load_check": "Perimeters >= 4",
+   "test_piece": "Single-wall cup leak test",
+   "parts": "Printed",
+   "source": "https://help.prusa3d.com/article/watertight-prints_112324",
+   "label": "KNOW",
+   "ranges": {},
+   "limits": {},
+   "wants": [
+    "immersion"
+   ],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "epoxy-coat",
+   "problems": [
+    "seal"
+   ],
+   "mechanism": "Epoxy coat on printed walls",
+   "use_when": "Deeper water",
+   "avoid_when": [
+    "no-bought-parts"
+   ],
+   "failure_mode": "Walls of 1-2 perimeters too thin; coating cracks (INFER)",
+   "load_check": "none",
+   "test_piece": "Dip-coated cup, 24 h",
+   "parts": "Printed + bought epoxy",
+   "source": "https://blog.prusa3d.com/watertight-3d-printing-part-2_53638/index.md (one author)",
+   "label": "anecdote",
+   "ranges": {},
+   "limits": {},
+   "wants": [
+    "immersion"
+   ],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "vapour-smoothing",
+   "problems": [
+    "seal"
+   ],
+   "mechanism": "Vapour/acetone smoothing",
+   "use_when": "Cosmetic; ASA only",
+   "avoid_when": [],
+   "failure_mode": "Smoothed ASA still leaked slowly",
+   "load_check": "none",
+   "test_piece": "n/a",
+   "parts": "Printed",
+   "source": "same Prusa blog (n=1) -> https://blog.prusa3d.com/watertight-3d-printing-part-2_53638/index.md",
+   "label": "anecdote",
+   "ranges": {},
+   "limits": {},
+   "wants": [],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "cable-gland",
+   "problems": [
+    "seal"
+   ],
+   "mechanism": "Bought cable gland / IP67 connector",
+   "use_when": "Any wire through a wall",
+   "avoid_when": [
+    "no-bought-parts"
+   ],
+   "failure_mode": "Gland squeezes a thin printed wall",
+   "load_check": "Wall thickness at gland (INFER)",
+   "test_piece": "Gland-hole coupon",
+   "parts": "Bought",
+   "source": "https://hackaday.io/project/164932/log/164337",
+   "label": "anecdote",
+   "ranges": {},
+   "limits": {},
+   "wants": [
+    "cable-through"
+   ],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "pcb-standoff",
+   "problems": [
+    "enclose"
+   ],
+   "mechanism": "PCB on printed standoff + screw",
+   "use_when": "Board has holes",
+   "avoid_when": [
+    "no-bought-parts"
+   ],
+   "failure_mode": "Tight hole bends the PCB; Z height is the least accurate axis",
+   "load_check": "Clamp pressure on PCB (INFER)",
+   "test_piece": "Board-hole coupon",
+   "parts": "Printed + screw",
+   "source": "https://community.aisler.net/t/tolerance-management-between-pcb-and-3d-printing/5540 (anecdote)",
+   "label": "anecdote",
+   "ranges": {},
+   "limits": {},
+   "wants": [],
+   "requires": [],
+   "library_part": "screw_boss"
+  },
+  {
+   "id": "lid-lugs",
+   "problems": [
+    "enclose"
+   ],
+   "mechanism": "Lugs / keys in the lid",
+   "use_when": "Locate two halves",
+   "avoid_when": [],
+   "failure_mode": "none stated",
+   "load_check": "none",
+   "test_piece": "Lid-fit coupon",
+   "parts": "Printed",
+   "source": "Formlabs (3 mm engagement) https://formlabs.com/eu/blog/designing-snap-fit-enclosures",
+   "label": "KNOW",
+   "ranges": {},
+   "limits": {},
+   "wants": [],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "vent-louvre",
+   "problems": [
+    "enclose"
+   ],
+   "mechanism": "Vent: louvre / rain shield",
+   "use_when": "Heat out",
+   "avoid_when": [],
+   "failure_mode": "Water enters straight slots; claims only",
+   "load_check": "none",
+   "test_piece": "Spray test",
+   "parts": "Printed",
+   "source": "https://www.makerworld.com/en/models/2790103 (claim); IP54 vents use a gasket https://uk.rs-online.com/web/p/ventilation-grilles/1778976?gb=s",
+   "label": "VENDOR",
+   "ranges": {},
+   "limits": {},
+   "wants": [],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "light-pipe",
+   "problems": [
+    "enclose"
+   ],
+   "mechanism": "Light pipe",
+   "use_when": "LED to panel",
+   "avoid_when": [],
+   "failure_mode": "1.75 mm filament too thin for a WS2812 hole; loss unmeasured",
+   "load_check": "none",
+   "test_piece": "LED on/off in the dark",
+   "parts": "Printed clear PETG 2.85 mm or bought rod",
+   "source": "https://hackaday.io/project/175685 (anecdote)",
+   "label": "anecdote",
+   "ranges": {},
+   "limits": {},
+   "wants": [],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "button-cap",
+   "problems": [
+    "enclose"
+   ],
+   "mechanism": "Button cap over a bought switch",
+   "use_when": "Panel button",
+   "avoid_when": [
+    "no-bought-parts"
+   ],
+   "failure_mode": "Flexible button stays pressed under compression",
+   "load_check": "none",
+   "test_piece": "Press 100x",
+   "parts": "Printed",
+   "source": "Prusa blog (n=1) https://blog.prusa3d.com/watertight-3d-printing-part-2_53638/index.md",
+   "label": "anecdote",
+   "ranges": {},
+   "limits": {},
+   "wants": [],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "port-cutout",
+   "problems": [
+    "enclose"
+   ],
+   "mechanism": "Port cut-out",
+   "use_when": "USB etc.",
+   "avoid_when": [],
+   "failure_mode": "Tight margin",
+   "load_check": "none",
+   "test_piece": "Port-gauge coupon",
+   "parts": "Printed",
+   "source": "Formlabs: +2.0 mm all round (SLA/SLS source) -> https://formlabs.com/eu/blog/designing-snap-fit-enclosures",
+   "label": "INFER",
+   "ranges": {},
+   "limits": {},
+   "wants": [],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "bend-radius",
+   "problems": [
+    "route-cable"
+   ],
+   "mechanism": "Bend-radius rule",
+   "use_when": "Any routed wire",
+   "avoid_when": [],
+   "failure_mode": "Kink; conductor fatigue",
+   "load_check": "F23: R >= k x d",
+   "test_piece": "String-bend mock-up",
+   "parts": "n/a",
+   "source": "https://www.igus.eu/flexible-cable/wiki/structure-and-shielding/bend-radius ; https://www.l-com.com/resources/blog/proper-bending-radius-flex-life-continuous-motion-applications",
+   "label": "KNOW",
+   "ranges": {},
+   "limits": {},
+   "wants": [],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "strain-relief",
+   "problems": [
+    "route-cable"
+   ],
+   "mechanism": "Strain relief at entry and exit",
+   "use_when": "Any cable that gets tugged",
+   "avoid_when": [
+    "no-bought-parts"
+   ],
+   "failure_mode": "Conductor pulled from solder/terminal",
+   "load_check": "none sourced",
+   "test_piece": "Pull test (INFER)",
+   "parts": "Printed clamp + tie",
+   "source": "https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/4878293",
+   "label": "KNOW",
+   "ranges": {},
+   "limits": {},
+   "wants": [],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "twist-not-bend",
+   "problems": [
+    "route-cable"
+   ],
+   "mechanism": "Wire along the hinge axis, anchored both ends (twist, not bend)",
+   "use_when": "Wire across a joint",
+   "avoid_when": [],
+   "failure_mode": "Bend fatigue",
+   "load_check": "Joint range vs twist length (INFER)",
+   "test_piece": "Cycle test",
+   "parts": "Printed guide",
+   "source": "https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/4878293 ; https://toolbox.igus.com/wp-content/uploads/2023/08/robotic-cable-management-made-easy-.pdf",
+   "label": "KNOW",
+   "ranges": {},
+   "limits": {},
+   "wants": [],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "groove-guide",
+   "problems": [
+    "route-cable"
+   ],
+   "mechanism": "Groove guide enforcing min radius",
+   "use_when": "Robot arm",
+   "avoid_when": [],
+   "failure_mode": "Cable bends too tight",
+   "load_check": "Radius >= min",
+   "test_piece": "n/a",
+   "parts": "Printed",
+   "source": "https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/12233543",
+   "label": "KNOW",
+   "ranges": {},
+   "limits": {},
+   "wants": [],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "insert-screw",
+   "problems": [
+    "resist-vibration"
+   ],
+   "mechanism": "Heat-set insert + screw",
+   "use_when": "Repeated assembly",
+   "avoid_when": [
+    "no-bought-parts"
+   ],
+   "failure_mode": "Plain screws still loosen under side vibration (INFER from Junker)",
+   "load_check": "Pull-out",
+   "test_piece": "Vibrate test",
+   "parts": "Bought",
+   "source": "Sculpteo https://www.sculpteo.com/en/3d-learning-hub/design-guidelines/pull-out-resistance-of-threaded-inserts-testing-and-results/ (snippet)",
+   "label": "KNOW snippet",
+   "ranges": {},
+   "limits": {},
+   "wants": [],
+   "requires": [],
+   "library_part": "screw_boss"
+  },
+  {
+   "id": "nylon-nut",
+   "problems": [
+    "resist-vibration"
+   ],
+   "mechanism": "Nylon-insert nut in printed hex trap",
+   "use_when": "Ordinary vibration",
+   "avoid_when": [
+    "no-bought-parts"
+   ],
+   "failure_mode": "Not a true lock: loosens to a residual preload; axial cyclic load can loosen fully",
+   "load_check": "none",
+   "test_piece": "n/a",
+   "parts": "Bought",
+   "source": "https://www.boltscience.com/pages/PrevailingTorqueNuts.htm",
+   "label": "KNOW",
+   "ranges": {},
+   "limits": {},
+   "wants": [],
+   "requires": [],
+   "library_part": "nut_trap"
+  },
+  {
+   "id": "thread-locker",
+   "problems": [
+    "resist-vibration"
+   ],
+   "mechanism": "Liquid thread-locker",
+   "use_when": "Avoid 242/271 on plastic; 425 is sold for plastic fasteners",
+   "avoid_when": [
+    "no-bought-parts"
+   ],
+   "failure_mode": "Stress cracking of thermoplastics",
+   "load_check": "-",
+   "test_piece": "-",
+   "parts": "Bought",
+   "source": "https://www.adhesivesmag.com/articles/96391-can-we-use-anaerobic-threadlockers-for-screws-used-in-plastics ; https://datasheets.tdx.henkel.com/LOCTITE-THREADLOCKER-BLUE-242-en_US.pdf",
+   "label": "KNOW",
+   "ranges": {},
+   "limits": {},
+   "wants": [],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "split-clamp",
+   "problems": [
+    "clamp-to-object"
+   ],
+   "mechanism": "Bolt-tightened split clamp",
+   "use_when": "Pipe, round rail",
+   "avoid_when": [
+    "no-bought-parts"
+   ],
+   "failure_mode": "Creep: preload drops over months (ABS/PLA/PETG all deform)",
+   "load_check": "F17 (upper bound only); grip mu x N >= load (INFER, no source, no mu for printed plastic)",
+   "test_piece": "Grip-and-hang test with load",
+   "parts": "Printed + bolt",
+   "source": "https://www.fabbaloo.com/2018/03/creep-your-3d-printing-nemesis (snippet)",
+   "label": "KNOW snippet",
+   "ranges": {},
+   "limits": {},
+   "wants": [],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "butt-glue",
+   "problems": [
+    "join-sections"
+   ],
+   "mechanism": "Flat butt joint + glue",
+   "use_when": "Low load",
+   "avoid_when": [
+    "no-bought-parts"
+   ],
+   "failure_mode": "Weakest; no alignment",
+   "load_check": "Glue area x shear (INFER)",
+   "test_piece": "Glued coupon pulled",
+   "parts": "Printed + glue",
+   "source": "https://www.digikey.com/en/maker/blogs/2024/how-to-split-and-join-large-3d-prints (no numbers)",
+   "label": "KNOW",
+   "ranges": {},
+   "limits": {},
+   "wants": [],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "pins-glue",
+   "problems": [
+    "join-sections"
+   ],
+   "mechanism": "Pins/holes + glue",
+   "use_when": "Alignment, a bit stronger",
+   "avoid_when": [
+    "no-bought-parts"
+   ],
+   "failure_mode": "Pin too thin",
+   "load_check": "-",
+   "test_piece": "-",
+   "parts": "Printed",
+   "source": "DigiKey (above) -> https://www.digikey.com/en/maker/blogs/2024/how-to-split-and-join-large-3d-prints",
+   "label": "KNOW",
+   "ranges": {},
+   "limits": {},
+   "wants": [],
+   "requires": [],
+   "library_part": "glue_key"
+  },
+  {
+   "id": "dovetail-interlock",
+   "problems": [
+    "join-sections"
+   ],
+   "mechanism": "Dovetail / interlock",
+   "use_when": "Slide-together",
+   "avoid_when": [],
+   "failure_mode": "Only ~16% of solid (best of 3 PLA designs ~7 MPa)",
+   "load_check": "Tensile % of solid",
+   "test_piece": "Tensile coupon",
+   "parts": "Printed",
+   "source": "https://all3dp.com/4/ditch-the-glue-researchers-find-c-shaped-joints-outperform-dovetails-in-pla-prints/ (snippet)",
+   "label": "KNOW snippet",
+   "ranges": {},
+   "limits": {},
+   "wants": [],
+   "requires": [],
+   "library_part": null
+  },
+  {
+   "id": "bolted-flange",
+   "problems": [
+    "join-sections"
+   ],
+   "mechanism": "Bolted flange + insert/nut",
+   "use_when": "High load, serviceable",
+   "avoid_when": [
+    "no-bought-parts"
+   ],
+   "failure_mode": "Stress at the holes",
+   "load_check": "Bolt pull-out, bearing",
+   "test_piece": "Strip",
+   "parts": "Printed + bolts",
+   "source": "DigiKey: tap holes below M6 (no strength data) -> https://www.digikey.com/en/maker/blogs/2024/how-to-split-and-join-large-3d-prints",
+   "label": "KNOW",
+   "ranges": {},
+   "limits": {},
+   "wants": [],
+   "requires": [],
+   "library_part": "screw_boss"
+  },
+  {
+   "id": "split-line",
+   "problems": [
+    "join-sections"
+   ],
+   "mechanism": "Split-line choice",
+   "use_when": "All split parts",
+   "avoid_when": [],
+   "failure_mode": "\"Where you split matters more than any other choice\"",
+   "load_check": "Split on a low-stress plane",
+   "test_piece": "-",
+   "parts": "-",
+   "source": "https://rapidmade.com/advanced-interlocking-joints-for-additive-manufacturing/ (vendor, snippet)",
+   "label": "VENDOR",
+   "ranges": {},
+   "limits": {},
+   "wants": [],
+   "requires": [],
+   "library_part": null
+  }
+ ],
+ "no_source": [
+  {
+   "mechanism": "rack and pinion",
+   "problems": [
+    "convert-motion",
+    "linear"
+   ],
+   "why": "[INFER] (Lewis F19 itself is sourced)"
+  },
+  {
+   "mechanism": "worm",
+   "problems": [
+    "reduce-speed",
+    "rotate-continuous"
+   ],
+   "why": "[INFER]; printed load check not found"
+  },
+  {
+   "mechanism": "bevel",
+   "problems": [
+    "reduce-speed",
+    "rotate-continuous"
+   ],
+   "why": "[INFER]"
+  },
+  {
+   "mechanism": "coupling",
+   "problems": [
+    "rotate-continuous",
+    "shaft-to-hub"
+   ],
+   "why": "[INFER], no source fetched"
+  },
+  {
+   "mechanism": "universal joint / double cardan / CV",
+   "problems": [
+    "rotate-continuous",
+    "shaft-to-hub"
+   ],
+   "why": "[INFER], no source fetched"
+  },
+  {
+   "mechanism": "chain",
+   "problems": [
+    "transfer-distance"
+   ],
+   "why": "No source; chain rating [not found]"
+  },
+  {
+   "mechanism": "ball bearing in printed seat",
+   "problems": [
+    "hold-bearing"
+   ],
+   "why": "[INFER]; FA row has source \"-\" (the seat rows in P3 are sourced)"
+  },
+  {
+   "mechanism": "brass tube bush",
+   "problems": [
+    "hold-bearing"
+   ],
+   "why": "not found"
+  },
+  {
+   "mechanism": "bell crank",
+   "problems": [
+    "convert-motion"
+   ],
+   "why": "Not found (textbook statics, no link)"
+  },
+  {
+   "mechanism": "scissor linkage",
+   "problems": [
+    "convert-motion"
+   ],
+   "why": "not found"
+  },
+  {
+   "mechanism": "jack screw / shims",
+   "problems": [
+    "adjust"
+   ],
+   "why": "not found"
+  },
+  {
+   "mechanism": "slotted hole",
+   "problems": [
+    "adjust"
+   ],
+   "why": "CMU belt page does not give slot lengths; no source for the row"
+  },
+  {
+   "mechanism": "sealed bought box",
+   "problems": [
+    "seal"
+   ],
+   "why": "INFER: no source gives a rated FDM enclosure"
+  },
+  {
+   "mechanism": "battery access",
+   "problems": [
+    "enclose"
+   ],
+   "why": "not found"
+  },
+  {
+   "mechanism": "drop / impact protection",
+   "problems": [
+    "enclose"
+   ],
+   "why": "not found"
+  },
+  {
+   "mechanism": "cable-tie anchor",
+   "problems": [
+    "route-cable"
+   ],
+   "why": "not found"
+  },
+  {
+   "mechanism": "printed vibration lock",
+   "problems": [
+    "resist-vibration"
+   ],
+   "why": "not found"
+  },
+  {
+   "mechanism": "screw-down C-clamp",
+   "problems": [
+    "clamp-to-object"
+   ],
+   "why": "not found for printed parts"
+  },
+  {
+   "mechanism": "metal insert adapter",
+   "problems": [
+    "clamp-to-object"
+   ],
+   "why": "INFER"
+  }
+ ]
+}

@@ -48,7 +48,8 @@ def _parser():
     add_part.add_argument("--keepout", nargs=7, action="append", default=[], metavar=("NAME", "X", "Y", "Z", "OX", "OY", "OZ"),
                           help="room no printed part may fill: size X Y Z, offset OX OY OZ from the part centre (repeatable)")
     add_part.add_argument("--folder", help="write to DIR/bought-parts.json, kept with the design, instead of your user registry")
-    command("requirements", "check requirements.json: safety factor, material heat, load strength (always the across-layer value)")
+    command("requirements", "check requirements.json: safety factor, material heat, load checks (references/loads.md)")
+    sub.add_parser("choose", help="rank the mechanisms that fit a problem and your numbers")
     cal = command("calibrate", "print a calibration plate, then write your measured fit rows", None).add_subparsers(
         dest="calibrate_command", required=True)
     plate = cal.add_parser("plate", help="write the calibration plate into a new folder")
@@ -61,6 +62,24 @@ def _parser():
 
 def main(argv=None):
     from print_engineer import fits
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0] == "choose":
+        from print_engineer import mechanisms, requirements
+        choose = argparse.ArgumentParser(prog="print-engineer choose", description="rank the mechanisms that fit a problem and your numbers")
+        choose.add_argument("folder", nargs="?", help="a folder with requirements.json (else give --consequence)")
+        choose.add_argument("--problem", required=True, choices=mechanisms.PROBLEMS)
+        for k in mechanisms.NUMBERS:
+            choose.add_argument("--" + k.replace("_", "-"), dest=k, type=float, help=f"{k} (a number)")
+        choose.add_argument("--need", action="append", default=[], metavar="WORD", help="a need word (repeatable)")
+        choose.add_argument("--consequence", choices=("low", "medium", "high"), help="without a folder: what happens if it breaks")
+        choose.add_argument("--risk", action="append", default=[], choices=requirements.RISKS, help="without a folder (repeatable)")
+        try:
+            args = choose.parse_args(argv[1:])
+            args.command = "choose"
+            return _run(args)
+        except fits.FitFileError as e:
+            print(str(e), file=sys.stderr)
+            return 2
     try:
         return _run(_parser().parse_args(argv))
     except fits.FitFileError as e:      # a wrong user fit file: one line, exit 2
@@ -77,6 +96,9 @@ def _run(a):
     if a.command == "check":
         from print_engineer import check
         return check.main(a.folder, view=os.environ.get("ENG_VIEW") != "0")
+    if a.command == "choose":
+        from print_engineer import mechanisms
+        return mechanisms.main(a)
     if a.command == "printable":
         from print_engineer import printable
         return printable.main(a.folder, a.printer)

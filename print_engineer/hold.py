@@ -22,7 +22,7 @@ import os
 import manifold3d as mf
 import numpy as np
 
-from print_engineer import strength
+from print_engineer import loads as loads_mod, materials, strength
 from print_engineer import bought, fits, jobs, reasons, slop
 
 DIRS = {"+x": (1, 0, 0), "-x": (-1, 0, 0), "+y": (0, 1, 0), "-y": (0, -1, 0), "+z": (0, 0, 1), "-z": (0, 0, -1)}
@@ -125,11 +125,13 @@ def _need(ok, message):
         raise ValueError(message)
 
 
-def snap(mate):
-    """(ok, text) of strength.check on a snap mate. Validated here: check() trusts its row."""
+def snap(mate, sf=None):
+    """(ok, text) of loads.snap_mate on a snap mate (sf: requirements.json's safety factor, None without the file).
+    Validated here: loads trusts its row."""
     missing = [k for k in SNAP_KEYS if k not in mate]
     _need(not missing, f"snap mate is missing {', '.join(missing)}")
-    _need(mate["material"] in strength.STRAIN_LIMIT, f"no strength numbers for material {mate['material']!r}")
+    known = strength.STRAIN_LIMIT if mate["feature"] == "flex" else materials.names()   # sweep.py indexes STRAIN_LIMIT for flex entries
+    _need(isinstance(mate["material"], str) and mate["material"] in known, f"no strength numbers for material {mate['material']!r}")
     _need(mate["layers"] in ("along", "across"), 'layers is "along" or "across"')
     _need(type(mate["repeated"]) is bool, "repeated is true or false")
     loads = [mate[k] for k in ("deflection_mm", "force_n") if mate[k] is not None]
@@ -137,7 +139,15 @@ def snap(mate):
     _need(all(type(v) in (int, float) and 0 < v < math.inf
               for v in (mate["length_mm"], mate["thickness_mm"], mate["width_mm"], *loads)),
           "lengths and loads must be numbers over 0")
-    return strength.check(mate)
+    shape = mate.get("shape", "constant")
+    _need(isinstance(shape, str) and shape in loads_mod.DEFLECTION_K, "shape must be one of constant, tapered")
+    said = mate.get("allowable_source")
+    _need(("allowable_pct" in mate) == ("allowable_source" in mate) and ("allowable_source" not in mate or isinstance(said, str) and said.strip()),
+          "snap: coupon needs both allowable_pct and allowable_source")
+    if "allowable_pct" in mate:
+        _need(type(mate["allowable_pct"]) in (int, float) and 0 < mate["allowable_pct"] < math.inf, "allowable_pct must be a number over 0")
+        _need(mate["force_n"] is None, "snap: allowable_pct cannot be used here: snap force-only has no formula here, so a coupon cannot be judged")
+    return loads_mod.snap_mate(mate, sf)
 
 
 STL_HEADER, STL_TRIANGLE = 84, 50      # a binary STL is an 80-byte header, a 4-byte count, then 50 bytes a triangle

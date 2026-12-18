@@ -1,13 +1,13 @@
 """requirements.json: what a design must survive, as numbers with a source, and the rows that judge them.
-No stress is computed here: a load row gives the allowed MPa and names the test piece.
-Every load uses the across-layer value, because the slicer sweep may turn the part.
+A load row without "check" gives the allowed MPa and names the test piece (every such load uses the across-layer value,
+because the slicer sweep may turn the part). A load row with "check" is computed by loads.py (references/loads.md).
 The form is described in skills/print-engineer/references/materials.md. No file = no rows."""
 import json
 import math
 import os
 import sys
 
-from print_engineer import materials
+from print_engineer import loads as loadcalc, materials
 from print_engineer.materials import number
 
 RISKS = ("injury", "fire", "road", "pressure", "mains", "child", "food")
@@ -15,6 +15,21 @@ KEYS = ("consequence", "if_it_breaks", "risks", "material", "part_materials", "e
 ENVIRONMENT = ("max_temp_c", "outdoor_sun", "humid", "source")
 MOTION = ("torque_nm", "speed_rpm", "travel_mm", "cycles")
 LOAD = ("part", "force_n", "stress_axis", "source")
+CHECK_KEYS = {
+    "snap": ("length_mm", "thickness_mm", "deflection_mm", "repeated", "shape"),
+    "beam": ("length_mm", "width_mm", "thickness_mm", "force_n"),
+    "pin": ("pin_d_mm", "wall_mm", "width_mm", "edge_mm", "force_n", "pin"),
+    "buckling": ("length_mm", "end", "section", "force_n", "width_mm", "thickness_mm"),
+    "torsion": ("torque_nm", "section"),
+    "gear": ("teeth", "module_mm", "face_mm", "torque_nm", "rpm"),
+    "bush": ("bore_mm", "length_mm", "force_n", "rpm", "bush"),
+    "creep": ("force_n",),
+}
+SECTION_KEYS = {"rect": ("width_mm", "thickness_mm"), "round": ("d_mm",), "d-flat": ("d_mm",)}
+CHECK_COMMON = ("part", "check", "source")
+CHECK_OPTIONAL = ("layers", "allowable", "allowable_source")
+ENUMS = {"shape": tuple(loadcalc.DEFLECTION_K), "pin": ("steel", "printed"), "bush": ("printed", "iglidur-G"),
+         "end": tuple(loadcalc.EULER_K), "layers": ("along", "across")}
 AXES = {s + "xyz"[i]: [(1 if s == "+" else -1) * (i == j) for j in range(3)] for i in range(3) for s in "+-"}
 HINTS = {**dict.fromkeys([f"motion.{k}" for k in MOTION], '(a number or "none")'), "environment.max_temp_c": "(a number)",
          "loads": '(a list or "none")'}
@@ -62,12 +77,60 @@ def _text(x):
     return isinstance(x, str) and bool(x.strip())
 
 
-def _keys(block, keys, prefix=""):
+def _keys(block, keys, prefix="", optional=()):
     _need(isinstance(block, dict), f"{prefix.rstrip('.') or 'the file'} must be an object")
     for k in keys:
         _need(k in block, f"{prefix}{k} missing {HINTS.get(prefix + k, '')}".rstrip())
-    extra = sorted(set(block) - set(keys))
+    extra = sorted(set(block) - set(keys) - set(optional))
     _need(not extra, f"unknown key {prefix}{extra[0] if extra else ''}")
+
+
+def _no_coupon(row, kind):
+    """Why a coupon cannot be judged on this row (loads.py gives it no formula), else ""."""
+    if kind == "creep":
+        return "creep has no formula here, so a coupon cannot be judged"
+    if kind == "torsion" and row["section"] == "d-flat":
+        return "torsion d-flat has no formula here, so a coupon cannot be judged"
+    try:
+        if kind == "torsion" and row["section"] == "rect" and loadcalc.roark_key(row["width_mm"], row["thickness_mm"]) is None:
+            return "torsion rect (a/b not 1, 1.5 or 2) has no formula here, so a coupon cannot be judged"
+    except ArithmeticError:
+        return "numbers too large to judge"
+    return ""
+
+
+def _check_row(row, at):
+    """One loads row that has "check": its keys, enums and numbers (the rest of loads.py trusts them)."""
+    _need(isinstance(row, dict), f"{at.rstrip('.')} must be an object")
+    kind = row["check"]
+    _need(isinstance(kind, str) and kind in CHECK_KEYS, f"{at}check must be one of {', '.join(CHECK_KEYS)}")
+    keys, optional = list(CHECK_COMMON + CHECK_KEYS[kind]), list(CHECK_OPTIONAL)
+    if kind == "torsion":
+        _need(isinstance(row.get("section"), str) and row["section"] in SECTION_KEYS, f"{at}section must be one of {', '.join(SECTION_KEYS)}" if "section" in row
+              else f"{at}section missing")
+        keys += SECTION_KEYS[row["section"]]
+    if kind == "gear":
+        optional += ["lewis_y", "lewis_y_source"]
+    _keys(row, keys, at, optional)
+    _need(_text(row["part"]), f"{at}part must be a part name")
+    _need(_text(row["source"]), f"{at}source is empty")
+    for k, allowed in ENUMS.items():
+        _need(k not in row or isinstance(row[k], str) and row[k] in allowed, f"{at}{k} must be one of {', '.join(allowed)}")
+    if kind == "buckling":
+        _need(row["section"] == "rect", f"{at}section must be rect")
+    if kind == "snap":
+        _need(isinstance(row["repeated"], bool), f"{at}repeated must be true or false")
+    for k in row:
+        if k.endswith(("_mm", "_nm", "_n")) or k in ("teeth", "rpm", "allowable", "lewis_y"):
+            _need(_finite(row[k]) and row[k] > 0, f"{at}{k} must be a number above 0")
+    _need("teeth" not in row or type(row["teeth"]) is int, f"{at}teeth must be a whole number of 1 or more")
+    _need(("allowable" in row) == ("allowable_source" in row) and ("allowable_source" not in row or _text(row["allowable_source"])),
+          f"{at}{kind}: coupon needs both allowable and allowable_source")
+    _need(("lewis_y" in row) == ("lewis_y_source" in row), f"{at}lewis_y and lewis_y_source come together")
+    _need("lewis_y_source" not in row or _text(row["lewis_y_source"]), f"{at}lewis_y_source is empty")
+    if "allowable" in row:
+        why = _no_coupon(row, kind)
+        _need(not why, f"{at}{kind}: allowable cannot be used here: {why}")
 
 
 def load(folder):
@@ -111,6 +174,9 @@ def load(folder):
     _need(req["loads"] == "none" or isinstance(req["loads"], list), 'loads must be a list or "none"')
     for i, row in enumerate(req["loads"] if req["loads"] != "none" else []):
         at = f"loads[{i}]."
+        if isinstance(row, dict) and "check" in row:
+            _check_row(row, at)
+            continue
         _keys(row, LOAD, at)
         _need(_text(row["part"]), f"{at}part must be a part name")
         _need(_finite(row["force_n"]) and row["force_n"] > 0, f"{at}force_n must be a number above 0")
@@ -125,6 +191,15 @@ def safety_factor(req):
     if req["risks"] or req["consequence"] == "high":
         raise Refused(", ".join(req["risks"]) or "high")
     return {"low": 2, "medium": 4}[req["consequence"]]
+
+
+def mate_factor(folder):
+    """The safety factor a snap mate's force check uses: None without a requirements.json, or when it is bad or refused."""
+    try:
+        req = load(folder)
+        return None if req is None else safety_factor(req)
+    except (ValueError, Refused):
+        return None
 
 
 def allowable(material, layers, req):
@@ -155,6 +230,28 @@ def _printed(folder):
         return {}, "print.json: not a JSON object (or not valid JSON)"
     parts = data.get("parts")
     return (parts if isinstance(parts, dict) else {}), None
+
+
+def _exported(folder, part, entry):
+    """The settings export prints `part` with: a saved sweep.json winner beats print.json (export._winner), also under a
+    joined job's name. Infill is None (the pin check asks for a test piece) unless print.json and the saved winner agree,
+    because finish checks before it resweeps and export may print either one."""
+    entry = entry if isinstance(entry, dict) else {}
+    if not os.path.lexists(os.path.join(folder, "sweep.json")):
+        return entry
+    from print_engineer import jobs
+    data = _readable(folder, "sweep.json")
+    try:
+        names = [j["name"] for j in jobs.read(folder) if part in j["members"]] or [part]
+    except (ValueError, OSError, KeyError, TypeError, AttributeError):
+        names = [part]
+    try:
+        rowset = data["parts"][names[0]]
+        row = rowset["rows"][rowset["winner"]]
+        agreed = row.get("status") == "PASS" and row["infill"] == entry.get("infill")     # finish checks before it resweeps
+        return {**entry, "infill": row["infill"] if agreed else None}
+    except (KeyError, IndexError, TypeError, AttributeError):       # any odd shape: infill unknown, test piece
+        return {**entry, "infill": None}
 
 
 def _stock(folder):
@@ -195,7 +292,7 @@ def _load_row(row, printed, req):
     mpa, text = allowable(req["part_materials"].get(part, req["material"]), "across", req)
     return "NOTE", (f"layers {part}: {number(row['force_n'])} N, stress axis {_list(axis)} across layers "
                     f"(the slicer sweep may turn the part): allowed {number(mpa)} MPa = {text}; "
-                    "stress not computed (step 4): test piece: standing-hook pull")
+                    "stress not computed: give the row a \"check\" (references/loads.md); test piece: standing-hook pull")
 
 
 def _mate_rows(folder, req):
@@ -294,8 +391,19 @@ def rows(folder, chooser=False):
         add("NOTE", "creep", "creep: a steady load on a printed part has no sourced safe stress (research W3); test piece: "
             f"hang the real load 1 week at {hot_c} C and measure the sag{creep}")
         for row in loads:
-            status, text = _load_row(row, known, req)
-            add(status, "layers", text)
+            if "check" not in row:
+                status, text = _load_row(row, known, req)
+                add(status, "layers", text)
+                continue
+            part = row["part"]
+            if known is not None and part not in known:
+                add("FAIL", "load", f"load {part}: not a part of this design")
+                continue
+            status, text = loadcalc.judge(row, pm.get(part, req["material"]), factor, env["max_temp_c"],
+                                          _exported(folder, part, printed.get(part) if isinstance(printed, dict) else None))
+            add(status, "load", text)
+            if row.get("layers") == "along":
+                add("NOTE", "load", f"load {part}: layers along is your claim: not checked against the export orientation")
     for text in _mate_rows(folder, req):
         add("FAIL", "mate", text)
     for name in sorted(sliced):

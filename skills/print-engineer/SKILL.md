@@ -1,4 +1,4 @@
-Written for print-engineer 0.4.0. Use before printing a 3D-printed assembly, or when printed parts rattle, jam, fall apart or need supports: checks fit at printed size, what holds each part, motion, and real slicer supports.
+Written for print-engineer 0.5.0. Use before printing a 3D-printed assembly, or when printed parts rattle, jam, fall apart or need supports: checks fit at printed size, what holds each part, motion, and real slicer supports.
 
 # print-engineer
 
@@ -18,6 +18,9 @@ example.
    glue or screws), asked together in one question. Save the join answer in `print-engineer.json` (Step 0 then
    skips its question). For inserts or screws, also find out the screw size and length and the insert product.
    Then do the Requirements section below (the risk question and `requirements.json`) before any drawing.
+1a. Before drawing any moving or locking part (gear, belt, hinge, latch, slide, linkage, wheel, bearing seat, spring), run
+   `"$PE" choose <folder> --problem KEY` with the numbers and `--need` words; show the user RANK 1-2 and the SECOND line;
+   pick with them. Draw a NO-SOURCE mechanism only after the research step (`references/research.md`) and a test piece.
 2. Draw it in build123d (installed with print-engineer). Every size is a named parameter at the top of the script.
    If the user explicitly chooses SolidCraft, use it when the optional `solidcraft` extra is installed; otherwise offer build123d or explain how to install `print-engineer[solidcraft]`.
    When a SolidCraft plugin could save modeling work, look for a project-specific match before drawing. Follow the
@@ -139,3 +142,9 @@ Before drawing a new mechanism, a design with a bought part missing from the reg
 - Run `"$PE" requirements <folder>` before drawing and show the user the `CHOOSE` lines.
 - On a `refused` line, stop and tell the user. Do not draw.
 - `check` repeats the `req` lines.
+- Load checks (`references/loads.md`):
+  - Add a `check` row to `loads` for each loaded feature.
+  - A `test piece required` line means: print that coupon, then give the row `allowable` + `allowable_source` (units: `references/loads.md`). Creep, torsion d-flat and torsion rect outside a/b 1, 1.5, 2 take no coupon: they are refused.
+  - Creep is always a hang test.
+  - A PLA snap needs the snap strip, or a proven part (`parts.catch`, `parts.cable_channel`).
+- `choose` refuses like `requirements`: a `REFUSED` line means stop, do not draw.

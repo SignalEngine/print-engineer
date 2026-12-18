@@ -4,7 +4,7 @@
 in the same assembly frame. A bought part is named "bought:<name>"
 and is posed by its assembly.json item. <folder>/assembly.json drives the hold check (hold.py); it may be absent only when every
 mate is print-in-place. A design of one printed part has "mates.json": [] and one step; it gets a NOTE. Its "chains" are the stack-up check. A "snap" mate carries strength.py's row keys instead of a
-fit: it is judged on bending, not on clearance. A "screw" mate carries its screw (screws.check_mate): both holes are
+fit: it is judged by loads.snap_mate (strain from F10 against a sourced allowable, else a test piece), not on clearance. A "screw" mate carries its screw (screws.check_mate): both holes are
 probed at CAD size against references/screw-rows.json or the user's strip result, then the pull-out load if one is given.
 Sweep (sweep.py): every "motion" part, with everything glued, snapped or screwed to it, is slid through its travel at CAD size. Any overlap
 FAILs ("jams") unless it lies inside an assembly.json "flex" box; there the bend is judged against the strain limit.
@@ -83,6 +83,7 @@ def _mates(folder):
             raise ValueError("no mates declared")
     except (OSError, ValueError) as e:
         return [_failed("mates.json", str(e))]
+    sf = requirements.mate_factor(folder)
     checks = []
     for i, m in enumerate(mates):
         try:
@@ -90,7 +91,7 @@ def _mates(folder):
             name = f"{a}~{b}"
             if kind == "snap":
                 ma, mb = mesh(a), mesh(b)   # as every other kind: a snap on a part that is not there must not pass
-                ok, text = hold.snap(m)
+                ok, text = hold.snap(m, sf)
                 gap = 0.0 if (ma ^ mb).volume() > hold.TOL else ma.min_gap(mb, slop.SEARCH_MM)
                 if gap > SNAP_CONTACT_MM:   # a typed snap line must not hold a part that touches nothing
                     ok, text = False, f"snap parts do not touch: gap {gap:.3f} mm > {SNAP_CONTACT_MM} (model them touching)"
@@ -266,6 +267,11 @@ def _uneven_play(c):
     return text + (": if a pin turns in this hole, a teardrop or flat roof adds play there; keep the hole round" if c["kind"] == "rotate" else "")
 
 
+def _say(line):
+    """One status line: a source text a user typed (a coupon, a fit) cannot add lines or move the cursor."""
+    print(requirements._clean(line))
+
+
 def main(folder, view=False):
     problem = input_error(folder)
     if problem:
@@ -273,35 +279,35 @@ def main(folder, view=False):
         return 2
     result = run(folder)
     for c in result["checks"]:
-        print(f"{c['status']} {c['name']} {c['kind']}/{c['material']} gap={c['gap']} tight={c['tight']} "
+        _say(f"{c['status']} {c['name']} {c['kind']}/{c['material']} gap={c['gap']} tight={c['tight']} "
               f"loose={c['loose']} limits=[{c['limit_min']}, {c['limit_max']}] ({c['source']})"
               + (f" loosest along {c['loose_axis']}" if "loose_axis" in c else "") + _uneven_play(c))
     for r in result["hold"]:
         if r["status"] != "PASS":
-            print(f"{r['status']} hold step={r['step']} {r['part']} {r['direction']} travel={r['travel']} "
+            _say(f"{r['status']} hold step={r['step']} {r['part']} {r['direction']} travel={r['travel']} "
                   f"held_by={r['held_by']} {r.get('why', '')}".rstrip())
     for r in result["entry"]:
         if r["status"] != "PASS":
-            print(f"{r['status']} entry step={r['step']} {r['part']} {r['why']}")
+            _say(f"{r['status']} entry step={r['step']} {r['part']} {r['why']}")
     for r in result["chains"]:
-        print(f"{r['status']} chain {r['name']} play={r['play_mm']} limit={r['limit_mm']} {r.get('why', '')}".rstrip())
+        _say(f"{r['status']} chain {r['name']} play={r['play_mm']} limit={r['limit_mm']} {r.get('why', '')}".rstrip())
     for r in result["sweep"]:
-        print(f"{r['status']} sweep {r['part']} worst_at={r['at_mm']} depth={r['depth_mm']} strain={r['strain_pct']}% "
+        _say(f"{r['status']} sweep {r['part']} worst_at={r['at_mm']} depth={r['depth_mm']} strain={r['strain_pct']}% "
               f"limit={r['limit_pct']}% {r['why']}".rstrip())
     for line in result["unplaced"]:
-        print(f"FAIL assembly {line}")
+        _say(f"FAIL assembly {line}")
     for r in result["requirements"]:
-        print(f"{r['status']} req {r['text']}")
+        _say(f"{r['status']} req {r['text']}")
     for note in result["notes"]:
-        print(f"NOTE {note}")
+        _say(f"NOTE {note}")
     for path in sorted(glob.glob(os.path.join(folder, "*.py"))):     # lint: warnings only in step 1
         try:
             for line, name, value in fits.lint(path):
-                print(f"WARN lint {os.path.basename(path)}:{line} {name} = {value} (take it from fits.gap)")
+                _say(f"WARN lint {os.path.basename(path)}:{line} {name} = {value} (take it from fits.gap)")
         except (SyntaxError, UnicodeDecodeError) as e:
-            print(f"WARN lint {os.path.basename(path)}: not parsed ({type(e).__name__})")
+            _say(f"WARN lint {os.path.basename(path)}: not parsed ({type(e).__name__})")
     report.write_text(os.path.join(folder, "check.json"), json.dumps(result, indent=1))
-    print(f"{result['status']}: {sum(c['status'] == 'PASS' for c in result['checks'])}/{len(result['checks'])} checks passed, "
+    _say(f"{result['status']}: {sum(c['status'] == 'PASS' for c in result['checks'])}/{len(result['checks'])} checks passed, "
           f"{sum(r['status'] == 'FAIL' for r in result['hold'])}/{len(result['hold'])} hold rows failed, "
           f"{sum(r['status'] == 'FAIL' for r in result['entry'])}/{len(result['entry'])} entry rows failed, "
           f"{sum(r['status'] != 'PASS' for r in result['chains'])}/{len(result['chains'])} chains failed, "
