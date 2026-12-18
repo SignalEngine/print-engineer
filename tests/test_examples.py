@@ -42,7 +42,7 @@ def test_from_a_request_prints_expected(tmp_path):
     assert sorted(p.name for p in (folder / "design" / "print-projects").glob("*.3mf")) == ["plate-001.3mf", "plate-002.3mf", "plate-003.3mf"]
 
 
-@pytest.mark.parametrize("name", sorted(DEFECT) + ["from-a-request"])
+@pytest.mark.parametrize("name", sorted(DEFECT) + ["from-a-request", "shaped-pocket"])
 def test_run_fails_when_the_check_cannot_run(name):
     r = subprocess.run(["bash", str(EXAMPLES / name / "run.sh")], capture_output=True, env=dict(os.environ, PE="false"))
     assert r.returncode != 0
@@ -60,3 +60,45 @@ def test_from_a_request_redraws_into_a_new_folder(tmp_path):
         assert abs(a - b) <= 0.001 * a, stl
     for name in ("mates.json", "assembly.json", "print.json", "print-engineer.json"):
         assert (out / name).read_bytes() == (shipped / name).read_bytes(), name
+
+
+def test_shaped_pocket_prints_expected(tmp_path):
+    """The pocket at the table gap and the pegged lid PASS check, with no loose-fit note."""
+    folder = shutil.copytree(EXAMPLES / "shaped-pocket", tmp_path / "shaped-pocket")
+    r = subprocess.run(["bash", str(folder / "run.sh")], capture_output=True,
+                       env=dict(os.environ, PE=f"{sys.executable} -B -m print_engineer"))
+    assert r.stdout == (EXAMPLES / "shaped-pocket" / "expected.txt").read_bytes(), r.stdout.decode() + r.stderr.decode()
+    assert r.returncode == 0 and "loose" not in r.stdout.decode().replace("loose=", "")
+
+
+def _shaped_pocket(tmp_path, gap=None):
+    """The example redrawn into tmp_path; with gap, around pocket_cutter(gap) instead of pocket()."""
+    import runpy
+    from print_engineer.design import pocket_cutter
+    d = runpy.run_path(str(EXAMPLES / "shaped-pocket" / "design.py"))
+    cutter = None
+    if gap is not None:
+        cutter = pocket_cutter(d["insert"], gap, "-z", 31)
+    d["draw"](tmp_path / "design", cutter)
+    r = subprocess.run([sys.executable, "-B", "-m", "print_engineer", "check", str(tmp_path / "design")],
+                       capture_output=True, env=dict(os.environ, ENG_VIEW="0"))
+    return r.returncode, r.stdout.decode()
+
+
+def test_shaped_pocket_redraws_the_shipped_design(tmp_path):
+    import trimesh
+    code, _ = _shaped_pocket(tmp_path)
+    shipped = EXAMPLES / "shaped-pocket" / "design"
+    for stl in ("holder.stl", "insert.stl", "lid.stl"):
+        a, b = trimesh.load(shipped / stl, force="mesh").volume, trimesh.load(tmp_path / "design" / stl, force="mesh").volume
+        assert abs(a - b) <= 0.001 * a, stl
+    for name in ("mates.json", "assembly.json", "print.json", "print-engineer.json"):
+        assert (tmp_path / "design" / name).read_bytes() == (shipped / name).read_bytes(), name
+    assert code == 0
+
+
+def test_g3_pocket_with_no_gap_fails_the_fit(tmp_path):
+    code, out = _shaped_pocket(tmp_path, gap=0)
+    assert code == 1, out
+    assert ("FAIL insert.stl~holder.stl slide/PLA gap=0.0 tight=-0.1 loose=0.1 limits=[0.05, 0.45] "
+            "(FDM design rules: free sliding fit 0.25-0.3 per side)") in out.split("\n"), out

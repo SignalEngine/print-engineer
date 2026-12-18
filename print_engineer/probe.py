@@ -10,7 +10,7 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import trimesh  # noqa: E402
 
-from print_engineer import hold, bought, check, fits  # noqa: E402
+from print_engineer import hold, bought, check, fits, report  # noqa: E402
 
 MESHES = (".stl", ".3mf", ".obj")
 
@@ -38,13 +38,13 @@ def _mesh(path):
 
 
 def _fit(mate):
-    if mate.get("kind") == "snap":
-        return None     # judged on bending (strength.py), not on a gap
+    if mate.get("kind") in ("snap", "screw"):
+        return None     # judged on bending (strength.py) or on its holes (screws.py), not on a gap
     try:
         row = fits.row(mate.get("kind"), mate.get("material"))
     except KeyError:
         return None
-    return {"gap": row.gap, "tight_min": fits.TIGHT_MIN.get(row.kind), "loose_limit": row.loose_limit,
+    return {"gap": row.gap, "tight_min": row.tight_min if row.tight_min is not None else fits.TIGHT_MIN.get(row.kind), "loose_limit": row.loose_limit,
             "rank": row.rank, "source": row.source}
 
 
@@ -117,7 +117,7 @@ def probe(folder):
 
 
 def markdown(folder, r):
-    lines = [f"# Probe: {os.path.basename(os.path.abspath(folder))}", "", "## Meshes (size and volume in mm)"]
+    lines = [f"# Probe: {os.path.basename(os.path.realpath(folder))}", "", "## Meshes (size and volume in mm)"]
     for name, m in r["meshes"].items():
         lines.append(f"- {name}: {m['error']}" if "error" in m else
                      f"- {name}: {' x '.join(map(str, m['size']))}, {m['volume']} mm3, {m['bodies']} body(ies)")
@@ -128,7 +128,8 @@ def markdown(folder, r):
     for m in r["mates"]:
         row = m["row"]
         fit = (f"gap {row['gap']} mm per side, from: {row['source']} [{row['rank']}]" if row else
-               "bending check, no gap row" if m["kind"] == "snap" else "no fit row: print a test piece first")
+               "bending check, no gap row" if m["kind"] == "snap" else
+               "screw join: hole rows from screw-rows.json" if m["kind"] == "screw" else "no fit row: print a test piece first")
         lines.append(f"- {m['a']} to {m['b']}: {m['kind']}, {m['material']}: {fit}")
     lines += ["", "## Bought parts"]
     for name, p in r["bought"].items():
@@ -158,10 +159,8 @@ def main(folder):
         return
     r = probe(folder)
     text = markdown(folder, r)
-    with open(os.path.join(folder, "probe.json"), "w", encoding="utf-8") as f:
-        json.dump(r, f, indent=1)
-    with open(os.path.join(folder, "probe.md"), "w", encoding="utf-8") as f:
-        f.write(text)
+    report.write_text(os.path.join(folder, "probe.json"), json.dumps(r, indent=1))
+    report.write_text(os.path.join(folder, "probe.md"), text)
     print(text, end="")
 
 

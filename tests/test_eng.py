@@ -2107,10 +2107,11 @@ class LimitsUnchanged(unittest.TestCase):
         self.assertEqual(fits.TIGHT_MIN, {"glue": 0.0, "slide": 0.05, "rotate": 0.05, "print-in-place": 0.20,
                                           "pivot-hold": 0.05})
         self.assertEqual(fits.HEADROOM_MM, 0.04)
-        self.assertEqual({(r.kind, r.material): (r.gap, r.loose_limit) for r in fits.ROWS},
-                         {("glue", "PLA"): (0.15, 0.30), ("slide", "PLA"): (0.30, 0.45), ("rotate", "PLA"): (0.30, 0.45),
-                          ("rotate", "PETG-CF"): (0.275, 0.45), ("pivot-hold", "PLA"): (0.20, 0.47),
-                          ("print-in-place", "PLA"): (0.71, 0.85), ("printer-error", "any"): (0.1, None)})
+        pinned = {("glue", "PLA"): (0.15, 0.30), ("slide", "PLA"): (0.30, 0.45), ("rotate", "PLA"): (0.30, 0.45),
+                  ("rotate", "PETG-CF"): (0.275, 0.45), ("pivot-hold", "PLA"): (0.20, 0.47),
+                  ("print-in-place", "PLA"): (0.71, 0.85), ("printer-error", "any"): (0.1, None)}
+        have = {(r.kind, r.material): (r.gap, r.loose_limit) for r in fits.ROWS}      # an appended row does not go red
+        self.assertEqual({k: have.get(k) for k in pinned}, pinned)
         self.assertEqual((printable.BRIDGE_MAX_MM, printable.SAMPLE_MM), (10, 0.4))
         self.assertEqual((bridges.BELOW, bridges.DOWN_NZ), ((0.05, 0.15, 0.25), -0.7072))
         self.assertEqual(printable.MIN_WALL_MM, 0.8)

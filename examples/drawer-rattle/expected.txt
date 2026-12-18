@@ -8,6 +8,7 @@ PASS foot_l.stl~lid_l0.stl glue/PLA gap=0.15 tight=0.05 loose=0.25 limits=[0.0, 
 PASS foot_l.stl~lid_l1.stl glue/PLA gap=0.15 tight=0.05 loose=0.25 limits=[0.0, 0.3] (design value: glued joins 0.15 per side)
 NOTE entry step=4 drawer.stl goes in past its own stop: not checked
 PASS sweep drawer.stl worst_at=1.25 depth=0.2 strain=0.18% limit=1.0%
+NOTE fits: published (unmeasured) rows used: glue/PLA, slide/PLA; print the calibration plate (print-engineer calibrate plate DIR)
 FAIL: 6/7 checks passed, 0/12 hold rows failed, 0/8 entry rows failed, 0/0 chains failed, 0/1 sweep rows failed
 exit 1
 == after
@@ -20,5 +21,6 @@ PASS foot_l.stl~lid_l0.stl glue/PLA gap=0.15 tight=0.05 loose=0.25 limits=[0.0, 
 PASS foot_l.stl~lid_l1.stl glue/PLA gap=0.15 tight=0.05 loose=0.25 limits=[0.0, 0.3] (design value: glued joins 0.15 per side)
 NOTE entry step=4 drawer.stl goes in past its own stop: not checked
 PASS sweep drawer.stl worst_at=0.25 depth=0.2 strain=0.18% limit=1.0%
+NOTE fits: published (unmeasured) rows used: glue/PLA, slide/PLA; print the calibration plate (print-engineer calibrate plate DIR)
 PASS: 7/7 checks passed, 0/12 hold rows failed, 0/8 entry rows failed, 0/0 chains failed, 0/1 sweep rows failed
 exit 0

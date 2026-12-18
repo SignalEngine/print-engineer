@@ -6,7 +6,7 @@ A motion entry may carry "sign": -1 (default 1) and "coupled": ["x.stl"] (its ge
 the fixed body: that moving part is not swept against them, and each gets a NOTE row). "removable": true (hold.py: it
 must leave in the opening direction and stop within 1 mm in the closing direction) is checked here to be true or false;
 the sweep is unchanged. A body is a part plus everything
-joined to it by "glued" pairs or passing snap mates; the whole body of a moving part moves. Every other part and every
+joined to it by "glued" pairs or passing snap or screw mates; the whole body of a moving part moves. Every other part and every
 other STL in the folder is present, at CAD size. Positions: every slop.STEP_MM below travel, plus travel - END_MM; contact within
 END_MM of travel is the end stop and is not judged. An overlap body counts as flex only when it lies wholly inside the
 box of a part it involves. Its depth is its extent on the entry's optional "bend_axis" ("x", "y" or "z"); without it,
@@ -92,8 +92,8 @@ def _sweep(group, movers, motion, solids, flex):
 
 
 def bodies(solids, a, checks):
-    """{part: its body}. The one body rule, shared with view.py; sets a["snaps"] from the passing snap mates."""
-    a["snaps"] = [[c["a"], c["b"]] for c in checks if c["kind"] == "snap" and c["status"] == "PASS"]
+    """{part: its body}. The one body rule, shared with view.py; sets a["snaps"] from the passing snap and screw mates."""
+    a["snaps"] = [[c["a"], c["b"]] for c in checks if c["kind"] in ("snap", "screw") and c["status"] == "PASS"]
     return {p: set(g) for g in hold._groups(list(solids), a) for p in g}
 
 

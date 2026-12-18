@@ -1,0 +1,5 @@
+{"_note": "SYNTHETIC: invented answers shaped like the 3 Dec 2026 PETG-CF result (2.0 hole seized, 2.3 hole turned); not a measurement",
+ "printer": "Bambu Lab A1", "nozzle_mm": 0.4, "layer_mm": 0.2, "filament_profile": "Generic PETG-CF @BBL A1", "date": "2026-12-03",
+ "pin_measured_mm": 1.75,
+ "round_z":  {"0.10": "no-entry", "0.15": "press", "0.20": "press", "0.25": "press", "0.30": "turns", "0.35": "turns", "0.40": "turns"},
+ "round_xy": {"0.10": "no-entry", "0.15": "press", "0.20": "press", "0.25": "press", "0.30": "turns", "0.35": "turns", "0.40": "turns"}}

@@ -2,6 +2,7 @@
 test_slice_sweep.py onto public examples and made-up boxes only. Tests that slice skip without OrcaSlicer."""
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -27,6 +28,9 @@ process = json.load(open(args[args.index("--load-settings") + 1].split(";")[1]))
 base = out.endswith("baseline")
 with open(os.environ["FAKE_LOG"], "a") as f:
     f.write(str(process.get("sparse_infill_density")) + "\\n")
+if os.environ.get("FAKE_WALLS_LOG"):
+    with open(os.environ["FAKE_WALLS_LOG"], "a") as f:
+        f.write(str(process.get("wall_loops")) + "\\n")
 if base and os.environ.get("FAKE_BASE_FAILS"):
     sys.exit(1)
 blocks = 0 if base else int(os.environ.get("FAKE_BLOCKS", "0"))
@@ -306,3 +310,59 @@ def test_a_broken_saved_sweep_json_stops_before_slicing(tmp_path, capsys, monkey
     assert len(err) == 1 and err[0].startswith("sweep.json is not a slice-sweep file: ")
     assert err[0].endswith("; delete it or re-run without --part")
     assert (tmp_path / "sweep.json").read_text() == text
+
+
+# Build 6A: slice_gate --walls writes wall_loops into the process, like --infill; slice-sweep passes print.json walls
+@needs_orca
+def test_walls_reach_the_slice_and_the_baseline(gate, tmp_path):
+    log = tmp_path / "walls.log"
+    gate("--walls", "4", FAKE_WALLS_LOG=str(log))
+    assert log.read_text().split() == ["4"]
+    log.unlink()
+    gate("--supports", "tree", "--walls", "3", FAKE_BLOCKS="2", FAKE_WALLS_LOG=str(log))
+    assert log.read_text().split() == ["3", "3"]
+    log.unlink()
+    gate(FAKE_WALLS_LOG=str(log))
+    assert log.read_text().split() == ["2"]            # the A1 0.20 Standard profile's own value
+
+
+def _grams(stl, walls):
+    from print_engineer import slice_gate
+    r = subprocess.run([sys.executable, "-B", slice_gate.__file__, str(stl), "--walls", str(walls)],
+                       capture_output=True, text=True, timeout=300)
+    assert r.returncode == 0, r.stdout[-1000:] + r.stderr[-1000:]
+    return float(re.search(r"^material: ([\d.]+)g", r.stdout, re.MULTILINE).group(1))
+
+
+@needs_orca
+def test_g1b_more_walls_slice_heavier_in_real_orca(tmp_path):
+    stl = tmp_path / "box.stl"
+    trimesh.creation.box((30, 30, 15)).export(stl)
+    assert _grams(stl, 4) > _grams(stl, 2)
+
+
+@needs_orca
+def test_sweep_slices_at_the_part_walls(tmp_path, monkeypatch):
+    slices = _spy(monkeypatch)
+    trimesh.creation.box((20, 20, 10)).export(tmp_path / "box.stl")
+    (tmp_path / "print.json").write_text(json.dumps({"parts": {"box.stl": {"up": [0, 0, 1], "walls": 3}}}))
+    assert cli.main(["slice-sweep", str(tmp_path)]) == 0
+    assert slices and all(a[a.index("--walls") + 1] == "3" for a in slices if "--walls" in a)
+    assert all("--walls" in a for a in slices), [a for a in slices if "--walls" not in a][:1]
+    assert ", walls 3, " in (tmp_path / "sweep.md").read_text()
+    slices.clear()
+    (tmp_path / "print.json").write_text(json.dumps({"parts": {"box.stl": {"up": [0, 0, 1]}}}))
+    assert cli.main(["slice-sweep", str(tmp_path)]) == 0
+    assert slices and not any("--walls" in a for a in slices)
+    assert "walls" not in (tmp_path / "sweep.md").read_text()
+
+
+def test_use_this_names_walls_only_when_the_part_sets_them():
+    row = {"up": [0, 0, -1], "supports": "none", "infill": 15, "status": "PASS", "reason": "",
+           "support_blocks": 0, "support_grams": 0.0, "grams": 9.2, "hours": 0.55}
+    part = {"rows": [row], "winner": 0, "infill_rows": [], "print_json_supports_reason": None}
+    def use_this(p):
+        md = sweep.markdown({"printer": "p", "parts": {"a.stl": p}}).split("\n")
+        return md[md.index("## a.stl") + 2]
+    assert use_this({**part, "walls": 3}) == "USE THIS: [0, 0, -1], supports none, infill 15%, walls 3, 9.2 g, 0.55 h"
+    assert use_this(part) == "USE THIS: [0, 0, -1], supports none, infill 15%, 9.2 g, 0.55 h"

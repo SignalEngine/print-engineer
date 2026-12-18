@@ -161,6 +161,8 @@ def main():
     ap.add_argument("--bridges-free", action="store_true",
                     help="with --supports: normal(auto) supports that skip bridges, so only overhangs get them")
     ap.add_argument("--infill", type=int, default=None, help="sparse infill percent (default: the process profile's)")
+    ap.add_argument("--walls", type=int, choices=range(1, 21), metavar="1..20", default=None,
+                    help="wall loops (default: the process profile's)")
     a = ap.parse_args()
 
     problem = orca.problem(ORCA_BIN, PROFILES_ROOT)
@@ -206,10 +208,13 @@ def main():
         machine, process, filament = flatten_for_cli(machine, process, filament, outdir)
 
         import json
-        if a.infill is not None:   # into `process` itself, so the no-support re-slice below gets it too
+        if a.infill is not None or a.walls is not None:   # into `process` itself, so the no-support re-slice below gets it too
             with open(process) as f:
                 merged = json.load(f)
-            merged["sparse_infill_density"] = f"{a.infill}%"
+            if a.infill is not None:
+                merged["sparse_infill_density"] = f"{a.infill}%"
+            if a.walls is not None:
+                merged["wall_loops"] = str(a.walls)
             with open(process, "w") as f:
                 json.dump(merged, f)
 

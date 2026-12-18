@@ -1,8 +1,8 @@
 """Nothing may float: each non-fixed body is pushed 1 mm. At an intermediate assembly step only that step's "down" push
 is judged; the final step and the covers-off pass are judged along +-x, +-y, +-z. Printed parts are pushed at their
 printed size (shrunk by the printer error). On a declared motion axis only the fixed body (and parts glued to it) stops
-the run. There is exactly one fixed body, at every step. A glued pair counts only with a passing "glue" mate, and only once both its parts are in. A pair with a passing "snap"
-mate counts as glued without being listed (a snapped cover still comes off in covers_off). A bought part's keep-out
+the run. There is exactly one fixed body, at every step. A glued pair counts only with a passing "glue" mate, and only once both its parts are in. A pair with a passing "snap" or "screw"
+mate counts as glued without being listed (such a cover still comes off in covers_off). A bought part's keep-out
 boxes may not be entered by any printed part; they hold nothing. chains() measures the stacked play of a part chain. free_travel steps to the first contact (slop.first_contact).
 A motion entry with "removable": true may leave by design: its opening push is a NOTE only when free travel exceeds the
 declared travel and the part then slides clear past every fixed body (other moving parts are not checked); otherwise it FAILs because the part cannot come out. The closing push must stop within PUSH_MM.
@@ -206,6 +206,8 @@ def _read(folder):
         a = json.load(f)
     _need(isinstance(a, dict) and not set(a) - set(KEYS), f"assembly.json must be an object with keys from {KEYS}")
     _need(isinstance(a.get("steps"), list) and a["steps"], "no steps")
+    problem = jobs.name_problem(folder)          # glued bodies are keyed "+".join(members) in _bodies
+    _need(problem is None, problem)
     _need(not step_errors(a["steps"]), "; ".join(step_errors(a["steps"])))
     registry = bought.load(folder)
     solids, steps, keepouts = {}, [], []
@@ -356,7 +358,7 @@ def run(folder, checks=()):
     """Hold rows for the folder's assembly.json; `checks` are the mate results. Any bad input is one FAIL row, never a skip."""
     try:
         solids, steps, a, keepouts = _read(folder)
-        a["snaps"] = [[c["a"], c["b"]] for c in checks if c["kind"] == "snap" and c["status"] == "PASS"]
+        a["snaps"] = [[c["a"], c["b"]] for c in checks if c["kind"] in ("snap", "screw") and c["status"] == "PASS"]
         rows, present = [], set()
         for name, space in keepouts:
             rows += [row(None, p, "keep-out", why=f"keep-out {name} blocked by {p}") for p, s in solids.items()

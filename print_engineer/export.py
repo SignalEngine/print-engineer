@@ -78,9 +78,9 @@ def _parts(folder, work):
             raise InputError(f"print.json part file missing: {name}")
         if not isinstance(entry, dict):
             raise InputError(f"print.json entry for {name} must be an object")
-        infill = entry.get("infill", 15)
-        if type(infill) is not int or not 0 <= infill <= 100:
-            raise InputError(f"print.json infill for {name} must be an integer from 0 to 100")
+        problem = jobs.settings_problem(name, entry)
+        if problem:
+            raise InputError(problem)
     try:
         for name, length in jobs.stock(folder).items():
             print(f"NOTE {name}: {jobs.note(length)}, not printed")
@@ -98,7 +98,7 @@ def _winner(folder, parts, label):
     path = os.path.join(folder, "sweep.json")
     if not os.path.exists(path):
         return {name: {"up": entry.get("up"), "supports": "none",
-                       "infill": entry.get("infill", 15), "from_sweep": False}
+                       "infill": entry.get("infill"), "walls": entry.get("walls"), "from_sweep": False}
                 for name, _, entry in parts}
     try:
         d = _read_json(path, "sweep.json")
@@ -107,8 +107,11 @@ def _winner(folder, parts, label):
     if not isinstance(d, dict) or d.get("printer") != label or not isinstance(d.get("parts"), dict):
         raise InputError(f"sweep.json printer or structure mismatch; rerun slice-sweep")
     out = {}
-    for name, _, _ in parts:
+    members = {j["name"]: j["members"] for j in jobs.read(folder)}
+    for name, _, entry in parts:
         rowset = d["parts"].get(name)
+        if "+" in name and isinstance(rowset, dict) and rowset.get("members") != jobs.member_key(members[name]):
+            rowset = None       # a joined key alone cannot say which parts it joined
         if not isinstance(rowset, dict):
             raise InputError(f"sweep.json has no winner for {name}; rerun slice-sweep")
         i, rows = rowset.get("winner"), rowset.get("rows")
@@ -122,9 +125,9 @@ def _winner(folder, parts, label):
             raise InputError(f"sweep.json winner up invalid for {name}; rerun slice-sweep")
         if supports not in ("none", "tree", "normal"):
             raise InputError(f"sweep.json winner supports invalid for {name}; rerun slice-sweep")
-        if type(infill) is not int or not 0 <= infill <= 100:
+        if "infill" not in row or (infill is not None and (type(infill) is not int or not 0 <= infill <= 100)):   # None: the preset's; a missing key is no request
             raise InputError(f"sweep.json winner infill invalid for {name}; rerun slice-sweep")
-        out[name] = {"up": up, "supports": supports, "infill": infill, "from_sweep": True}
+        out[name] = {"up": up, "supports": supports, "infill": infill, "walls": entry.get("walls"), "from_sweep": True}
     return out
 
 
@@ -161,7 +164,7 @@ def _safe_destination(path):
             raise InputError(f"print-projects contains unexpected content: {name}")
 
 
-def _validate(path, part, presets, infill, support):
+def _validate(path, part, presets, infill, support, walls=None):
     try:
         with zipfile.ZipFile(path) as z:
             names = z.namelist()
@@ -174,8 +177,10 @@ def _validate(path, part, presets, infill, support):
                     value = value[0]
                 if value != expected:
                     raise ValueError(f"unexpected {key}")
-            if cfg.get("sparse_infill_density") != f"{infill}%":
+            if infill is not None and cfg.get("sparse_infill_density") != f"{infill}%":
                 raise ValueError("unexpected infill")
+            if walls is not None and cfg.get("wall_loops") != str(walls):
+                raise ValueError("unexpected walls")
             enabled = cfg.get("enable_support")
             if support == "none":
                 if enabled not in ("0", 0, False):
@@ -214,7 +219,10 @@ def _one(folder, name, source, settings, profiles, index, scratch):
         p = _read_json(profile, "Orca profile")
         p = _clean_connections(p)
         if profile == process:
-            p["sparse_infill_density"] = f"{spec['infill']}%"
+            if spec["infill"] is not None:          # omitted: the preset's own value
+                p["sparse_infill_density"] = f"{spec['infill']}%"
+            if spec["walls"] is not None:
+                p["wall_loops"] = str(spec["walls"])     # Orca stores process values as strings
             if spec["supports"] == "none":
                 if spec.get("from_sweep") and p.get("enable_support") in (True, 1, "1", "true"):
                     raise InputError(f"{name}: saved none winner conflicts with supports enabled in process preset; rerun slice-sweep with a preset whose supports are off, or a supported winning row")
@@ -239,7 +247,7 @@ def _one(folder, name, source, settings, profiles, index, scratch):
     if not os.path.isfile(out):
         raise RuntimeError(f"{name}: OrcaSlicer did not write the project")
     presets = [_read_json(path, "Orca profile").get("name") for path in (machine, process, filament)]
-    _validate(out, name, presets, spec["infill"], spec["supports"])
+    _validate(out, name, presets, spec["infill"], spec["supports"], spec["walls"])
 
 
 def run(folder, printer=None):

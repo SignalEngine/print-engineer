@@ -1,0 +1,3 @@
+PASS arm_g20.stl~fork_g20.stl pivot-hold/PLA gap=0.199 tight=0.1 loose=0.343 limits=[0.05, 0.47] (maintainer test print 2026-12-07 (strip v2), Bambu Lab A1, 0.4 stainless, Generic PLA @BBL A1: 0.20 and 0.25 pass, 0.30 fails; limits measured by slop on the strip meshes)
+NOTE no join style saved: the skill asks once
+PASS: 1/1 checks passed, 0/12 hold rows failed, 0/2 entry rows failed, 0/0 chains failed, 0/0 sweep rows failed

@@ -12,7 +12,8 @@ Ask only what you cannot see. Skip a question the user already answered.
    of a bought part.
 3. Which material, and how should the parts join (clips, melt-in threaded inserts, glue or screws)? Ask both in one
    AskUserQuestion: the join answer decides which joints you draw. Save it in `print-engineer.json` (Step 0 of the
-   skill then skips its question). Default PLA. PLA creeps under a load held for a long time and softens near 55 °C (a
+   skill then skips its question). For inserts or screws, get the screw size, its length and the insert product too: the
+   hole comes from `parts.screw_boss` or `parts.nut_trap`, never from you. Default PLA. PLA creeps under a load held for a long time and softens near 55 °C (a
    hot car, a sunny window): PETG suits that, but the fit table has no PETG rows yet (PLA for every kind, PETG-CF for
    `rotate` only), so a PETG gap raises `KeyError`: say so to the user.
 
@@ -32,6 +33,11 @@ GAP, source = fits.gap("slide", "PLA")      # per side, mm; kinds: glue, slide, 
 ```
 
 A missing row raises `KeyError`: there is no proven gap for that pair. Say so to the user; do not type a number.
+
+`fits.gap` reads the user's own fit file first (`PRINT_ENGINEER_FITS`, or `~/.config/print-engineer/fits.json`). Rows can
+come from the user's printed calibration plate: `print-engineer calibrate plate DIR`, print `DIR/plate.stl`, fill in
+`DIR/results.json`, `print-engineer calibrate record DIR/results.json`. The same `fits.gap(kind, material)` call then
+returns their measured gap, so a drawing script needs no change.
 `tests/test_no_typed_gaps.py` fails on a float literal on a line that names a gap or clearance.
 
 **Joints come from the library.** When the job has a joint in `print_engineer.parts`, use it: it brings its own gap,
@@ -45,6 +51,8 @@ its `mates.json` rows and its `assembly.json` steps.
 | a part that turns and holds its angle | `pivot` |
 | hold a bought part (a battery, a board) | `cradle` |
 | route a cable through a part | `cable_channel` |
+| a screw into a melt-in insert, or straight into plastic | `screw_boss` |
+| a screw into a nut | `nut_trap` |
 
 Each module has `build(params)`; read its docstring for the parameters. A plain groove, slot or socket is a shape, not
 a library joint: draw it, and take its gap from `fits.gap(kind, material)`.
@@ -220,6 +228,115 @@ gets the NOTE `nothing checks that its plugs and openings can be reached`. List 
 A bought part is one solid box, so a peg through its mounting hole fails as an overlap. Hold a board with ledges and
 clips instead, and say so to the user. An object the user only gave a size for goes in `around` as
 `{"what": "desk edge", "size_from": "user: 25 mm"}` and gets the NOTE `not checked: fit to desk edge (user: 25 mm)`.
+
+## Design tactics (any build)
+
+Each tactic says when to use it, how, and what proves it.
+
+**Split a round part on its axis and pin it with dowels.** When: a rod, handle or tube that would need supports printed
+whole. How: cut it in two along its axis so each half prints flat face down. Cut a socket into both flat faces and
+print a separate dowel; no pegs stick out below either half. The socket gap is the table's glue gap. Proof: the script
+below checks both halves sit flat on z = 0 with nothing below it; `check` judges each dowel as a glue mate in both
+halves, and glue the top half to the dowels (`glued`), not to the bottom half: two flat faces have no gap to judge.
+
+```python
+import manifold3d as mf
+
+from print_engineer import fits
+from print_engineer.design import cut
+
+GLUE, _ = fits.gap("glue", "PLA")            # per side, dowel in its socket
+D, L = 17.0, 60.0                            # the rod: 17 across, 60 long, split along its axis
+DOWEL_D, DOWEL_L, DEPTH = 6.0, 8.0, 4.5      # each socket is deeper than half the dowel
+SPOTS = [-20.0, 20.0]                        # along the rod
+
+rod = mf.Manifold.cylinder(L, D / 2, quality=96).rotate([0, 90, 0]).translate([-L / 2, 0, 0])
+half = rod ^ mf.Manifold.cube([L + 2, D + 2, D]).translate([-L / 2 - 1, -D / 2 - 1, 0])   # flat face on z = 0
+sockets = [mf.Manifold.cylinder(DEPTH, DOWEL_D / 2 + GLUE, quality=48).translate([x, 0, 0]) for x in SPOTS]
+half = cut(half, *sockets)                   # one cut per socket: a socket that misses raises
+dowel = mf.Manifold.cylinder(DOWEL_L, DOWEL_D / 2, quality=48)
+# The two halves are the same part; the top one is turned over when it goes on.
+for name, part in (("bottom half", half), ("top half", half)):
+    assert part.bounding_box()[2] == 0.0, f"{name}: material below z = 0"
+    assert part.slice(0.0).area() > 0.9 * D * L, f"{name}: the flat face is not on z = 0"
+print("half", round(half.volume(), 1), "mm3, dowel", round(dowel.volume(), 1), "mm3, socket gap", GLUE)
+```
+
+**Draw a pocket from the part that goes in it.** When: an insert the design contains (a printed part, or a printed
+dummy of a bought part) that is not a box: stepped, L-shaped, with a boss. How: `design.pocket(body, insert,
+kind="slide", down="-z")` grows the insert by the table gap and sweeps it out along the way in, so the pocket has no
+undercut. The sweep matters when a part wider than the opening must pass through (a foot under a shaft); the example's
+insert is widest at the open side, so even a pocket with no sweep lets it in from the top. Proof: `examples/shaped-pocket/`
+runs it through `check` (fit PASS at the table gap, FAIL at gap 0); `tests/test_pocket.py` cuts a wide foot through. A
+bought part in the registry is still judged as its box, not its real shape.
+
+**Try a moving linkage as points first.** When: parts that swing or slide together (a 4-bar, a gripper, a folding
+arm). How: before any solid, compute the joint positions over the whole range of motion in a few lines. A position
+that has no answer means the links cannot reach there. Proof: the script below runs every angle and checks that the
+rocker length stays the same. This 4-bar has ground 50, crank 20, coupler 50, rocker 40: the shortest link plus the
+longest (70) is less than the other two (90), so the crank turns all the way round.
+
+```python
+import math
+
+ground, crank, coupler, rocker = 50.0, 20.0, 50.0, 40.0
+pivot = (ground, 0.0)                         # rocker pivot; the crank pivot is at (0, 0)
+print("angle x y")
+for angle in range(0, 331, 30):
+    bx, by = crank * math.cos(math.radians(angle)), crank * math.sin(math.radians(angle))
+    dx, dy = pivot[0] - bx, pivot[1] - by
+    span = math.hypot(dx, dy)                 # coupler and rocker must both reach across this
+    along = (coupler ** 2 - rocker ** 2 + span ** 2) / (2 * span)
+    side = coupler ** 2 - along ** 2
+    assert side >= 0, f"the links cannot reach at {angle} degrees"
+    cx = bx + (along * dx - math.sqrt(side) * dy) / span
+    cy = by + (along * dy + math.sqrt(side) * dx) / span
+    assert abs(math.hypot(cx - pivot[0], cy - pivot[1]) - rocker) < 1e-6
+    print(f"{angle} {cx:.1f} {cy:.1f}")
+```
+
+**Stop a gap opening when the part flexes.** When: a slot, jaw or split ring that opens under load. How: tie the two
+ends together with a brace that has locating pins, rather than making the plate thicker. Proof: `check` passes the
+brace's mates, and a test print of the loaded joint does not open.
+
+**Give more walls only to the parts that carry load.** When: one part takes the load and the rest do not. How: add
+`"walls": N` (1 to 20) to that part's entry in `print.json`. `slice-sweep` slices it at those walls and `export` writes
+them into the part's Orca project; parts without it keep the profile's own value. Parts that print as one job need the
+same walls. Test-print the weakest joint first, then raise walls on the part that actually broke, not on every part.
+Proof: the exported project's settings show the walls, and `slice-sweep` shows the extra grams.
+
+**Choose a screw join, and let the library size its holes.** When: parts that must come apart, or a load along the screw.
+How:
+
+- Nut (`nut_trap`): high load, or many re-assemblies. The pocket size comes from the user's strip.
+- Melt-in insert (`screw_boss`, method `insert`): repeated assembly in PLA, PETG or ABS, M2 to M5. Published hole sizes.
+- Screw straight into plastic (`screw_boss`, method `self-tap`): few assemblies, and only after the strip.
+
+The strip is `examples/fastener-strip`: the user prints it, tries their own screws, inserts and nuts, and gives you the number
+that fits. Pass it as `hole_mm` or `pocket_mm`, with its source. Add the boss to the thread part, then cut `cutter` from that
+part and `clearance_cutter` from the head part. Copy the `screw` mate, one per screw, and use one of the assembly lists.
+
+Put an insert in with a soldering iron at the print temperature plus 10 to 20 °C: melt it in 90 % of the way, then press it
+flush with something flat (CNC Kitchen).
+
+Vibration: no Loctite 242/271 on plastic (stress cracking; Henkel 242 TDS, adhesivesmag); a nylon-insert nut is not a true
+lock (BoltScience).
+
+Proof: the script below checks the hole against the insert row; `examples/screwed-lid/` runs four of these through `check`.
+
+```python
+from print_engineer import screws
+from print_engineer.parts import screw_boss
+
+PRODUCT = "cnck-m3x5.7"
+join = screw_boss.build({"head_part": "lid.stl", "thread_part": "box.stl", "material": "PLA", "size": "M3",
+                         "method": "insert", "product": PRODUCT, "at": (0, 0, 25), "axis": "-z", "screw_length": 8,
+                         "head_thickness": 3, "boss_height": 20})
+hole, depth = screws.insert(PRODUCT)[:2]
+assert abs(join["cutter"].extents[0] - hole) < 0.01, "the hole is not the insert row's"
+assert abs(25 - join["cutter"].bounds[0][2] - depth) < 0.01, "the hole is not as deep as the insert needs"
+print("screw mate", join["mates"][0]["size"], join["mates"][0]["product"], "hole", hole)
+```
 
 ## 5. Hand off
 

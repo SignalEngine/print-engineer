@@ -1,0 +1,14 @@
+[
+ {
+  "a": "insert.stl",
+  "b": "holder.stl",
+  "kind": "slide",
+  "material": "PLA"
+ },
+ {
+  "a": "lid.stl",
+  "b": "holder.stl",
+  "kind": "glue",
+  "material": "PLA"
+ }
+]

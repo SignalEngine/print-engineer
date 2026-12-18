@@ -9,7 +9,7 @@ import trimesh
 from print_engineer import check, cli
 
 ROOT = Path(__file__).resolve().parents[1]
-NOT_CHECKED = "NOTE insert/screw joints: no proven size yet, not checked"
+NOT_CHECKED = "NOTE insert/screw joins with no screw mate: not checked (use parts.screw_boss or nut_trap)"
 NOT_SAVED = "NOTE no join style saved: the skill asks once"
 
 
@@ -44,7 +44,7 @@ def no_viewer(monkeypatch):
 @pytest.mark.parametrize("style", ["clip", "glue"])
 def test_a_proven_style_prints_no_note(tmp_path, capsys, style):
     code, out, _ = run(folder(tmp_path, style), capsys)
-    assert code == 0 and not [line for line in out if line.startswith("NOTE")], out
+    assert code == 0 and not [line for line in out if line.startswith("NOTE") and not line.startswith("NOTE fits:")], out
 
 
 def test_no_saved_style_prints_the_note_and_does_not_fail(tmp_path, capsys):

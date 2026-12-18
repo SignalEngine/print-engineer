@@ -26,6 +26,48 @@ def cut(body, *tools):
     return body
 
 
+AXES = {"+x": (0, 1), "-x": (0, -1), "+y": (1, 1), "-y": (1, -1), "+z": (2, 1), "-z": (2, -1)}
+
+
+def pocket_cutter(solid, gap, down, length):
+    """`solid` grown by `gap` on every side and swept `length` mm back out along its way in (opposite to `down`), in one
+    Minkowski sum with a box. A box is convex, so the sum is exact for a non-convex solid. length 0 = no sweep; the
+    opening side keeps its gap either way (the box spans [-gap, length + gap] toward the opening)."""
+    import manifold3d as mf     # late, like bought.box: only a pocket needs it
+    if down not in AXES:
+        raise ValueError(f"down must be one of {', '.join(AXES)}, got {down!r}")
+    axis, sign = AXES[down]
+    lo, hi = [-gap] * 3, [gap] * 3
+    if sign < 0:            # moving in toward -axis: the opening is on the + side
+        hi[axis] = length + gap
+    else:
+        lo[axis] = -(length + gap)
+    box = mf.Manifold.cube([h - l for l, h in zip(lo, hi)]).translate(lo)
+    return solid.minkowski_sum(box)
+
+
+def pocket(body, solid, *, kind="slide", material="PLA", down="-z", keep=()):
+    """`body` with a pocket that `solid` (already in place) slides into along `down`: the solid grown by the fit table's
+    gap for `kind`/`material`, swept until the whole solid has left the body (a wide foot below the opening is cut
+    through too). `keep` = extra solids cut as given (keep-outs). manifold3d only."""
+    from print_engineer import fits
+    gap = fits.gap(kind, material)[0]
+    axis = AXES[down][0] if down in AXES else 0     # pocket_cutter names a bad `down`
+    box, part = body.bounding_box(), solid.bounding_box()
+    length = box[axis + 3] - box[axis] + part[axis + 3] - part[axis] + 1       # +1: the whole solid always leaves the body
+    cutter = pocket_cutter(solid, gap, down, length)
+    for k in keep:
+        cutter = cutter + k
+    return cut(body, cutter)
+
+
+def _name(name, where):
+    from print_engineer import names
+    problem = names.plus_problem(name, where)
+    if problem:
+        raise ValueError(problem)
+
+
 class Assembly:
     """Collect explicit assembly and print declarations, then write their JSON."""
 
@@ -46,6 +88,7 @@ class Assembly:
         self.steps = []
 
     def part(self, name, *, up, **fields):
+        _name(name, "Assembly.part")
         if name in self.parts:
             raise ValueError(f"part already registered: {name}")
         self.parts[name] = {"up": up, **fields}
@@ -57,11 +100,15 @@ class Assembly:
         self.stock_parts[name] = {"diameter": diameter}
 
     def mate(self, a, b, kind, material, **fields):
+        _name(a, "Assembly.mate")
+        _name(b, "Assembly.mate")
         row = {"a": a, "b": b, "kind": kind, "material": material}
         row.update(fields)
         self.mates.append(row)
 
     def step(self, add, *, down=None, **fields):
+        for p in add if isinstance(add, (list, tuple)) else ():
+            _name(p.get("part") if isinstance(p, dict) else p, "Assembly.step")
         row = {"add": add}
         if down is not None:
             row["down"] = down

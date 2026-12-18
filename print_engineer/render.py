@@ -42,7 +42,7 @@ def _f3d(parts, png, size, camera):
     with tempfile.TemporaryDirectory() as work:
         model = os.path.join(work, "scene.glb")
         scene.export(model)
-        command = [f3d, model, "--dry-run", f"--output={os.path.abspath(png)}", f"--resolution={size[0]},{size[1]}",
+        command = [f3d, model, "--dry-run", f"--output={os.path.join(os.path.realpath(os.path.dirname(png) or "."), os.path.basename(png))}", f"--resolution={size[0]},{size[1]}",
                    "--up=+Z", *camera, "--bg-color=1,1,1", "--anti-aliasing"]
         if sys.platform.startswith("linux") and not os.environ.get("DISPLAY") and shutil.which("xvfb-run"):
             command = ["xvfb-run", "-a", *command]

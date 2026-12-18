@@ -1,0 +1,21 @@
+{
+ "steps": [
+  {
+   "add": [
+    "box.stl"
+   ],
+   "down": "-z"
+  },
+  {
+   "add": [
+    "lid.stl"
+   ]
+  }
+ ],
+ "fixed": [
+  "box.stl"
+ ],
+ "covers": [
+  "lid.stl"
+ ]
+}

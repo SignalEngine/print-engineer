@@ -192,3 +192,96 @@ def test_rejects_symlink_lock_without_creating_target(tmp_path, monkeypatch):
     with pytest.raises(export.InputError, match="regular file"):
         export.run(str(folder))
     assert not target.exists()
+
+
+# Build 6A: per-part walls ("walls" in print.json -> Orca wall_loops)
+def _walls(folder, walls):
+    entry = {"up": [1, 0, 0], "infill": 37}
+    if walls is not None:
+        entry["walls"] = walls
+    (folder / "print.json").write_text(json.dumps({"parts": {"part.stl": entry}}))
+
+
+def test_walls_reach_the_process_and_absent_walls_keep_the_preset(tmp_path, monkeypatch):
+    folder, _, loaded, _ = _setup(tmp_path, monkeypatch)
+    _walls(folder, 3)
+    export.run(str(folder))
+    assert loaded[0]["wall_loops"] == "3"
+    _walls(folder, None)
+    export.run(str(folder))
+    assert "wall_loops" not in loaded[1]          # the fake preset has none: nothing is added
+
+
+def test_walls_from_print_json_apply_with_a_saved_sweep(tmp_path, monkeypatch):
+    folder, _, loaded, _ = _setup(tmp_path, monkeypatch, sweep=_sweep())
+    _walls(folder, 4)
+    export.run(str(folder))
+    assert loaded[0]["wall_loops"] == "4" and loaded[0]["sparse_infill_density"] == "62%"
+
+
+@pytest.mark.parametrize("walls", [0, 21, "3", 2.5, True, None])
+def test_bad_walls_is_one_line_input_error(tmp_path, monkeypatch, walls):
+    folder, commands, _, _ = _setup(tmp_path, monkeypatch)
+    (folder / "print.json").write_text(json.dumps({"parts": {"part.stl": {"up": [1, 0, 0], "walls": walls}}}))
+    with pytest.raises(export.InputError) as e:
+        export.run(str(folder))
+    assert str(e.value) == "print.json walls for part.stl must be an integer from 1 to 20" and not commands
+
+
+def test_validate_rejects_a_project_without_the_walls(tmp_path, monkeypatch):
+    folder, _, _, _ = _setup(tmp_path, monkeypatch)
+    _walls(folder, 3)
+    real = export._one
+
+    def drop(folder_, name, source, settings, profiles, index, scratch):
+        settings[name]["walls"] = None                      # Orca gets no wall_loops ...
+        real(folder_, name, source, settings, profiles, index, scratch)
+        export._validate(os.path.join(folder_, "print-projects", f"plate-{index:03d}.3mf"), name,
+                         ["Machine", "Process", "Filament"], 37, "none", 3)    # ... so a check for 3 fails
+    monkeypatch.setattr(export, "_one", drop)
+    with pytest.raises(RuntimeError, match="unexpected walls"):
+        export.run(str(folder))
+
+
+needs_orca = pytest.mark.skipif(export.orca.find() is None, reason="OrcaSlicer not installed")
+
+
+@needs_orca
+def test_g1_real_orca_project_has_the_walls(tmp_path):
+    """G1: a walls:3 part's real 3MF says wall_loops 3; a part without walls keeps the preset's own value."""
+    folder = tmp_path / "design"
+    folder.mkdir()
+    trimesh.creation.box(extents=[20, 20, 10]).export(folder / "a.stl")
+    trimesh.creation.box(extents=[20, 20, 10]).export(folder / "b.stl")
+    (folder / "print.json").write_text(json.dumps({"parts": {"a.stl": {"up": [0, 0, 1], "walls": 3},
+                                                             "b.stl": {"up": [0, 0, 1]}}}))
+
+    def loops(plate):
+        with zipfile.ZipFile(folder / "print-projects" / plate) as z:
+            return json.loads(z.read("Metadata/project_settings.config"))["wall_loops"]
+    export.run(str(folder))
+    assert loops("plate-001.3mf") in ("3", 3)
+    assert loops("plate-002.3mf") in ("2", 2)        # the A1 0.20 Standard preset's own value
+
+
+# Fix round 2 F5: an omitted infill is the process preset's own value, never 15
+def _preset_infill(tmp_path, value):
+    path = tmp_path / "profiles" / "process.json"
+    path.write_text(json.dumps({**json.loads(path.read_text()), "sparse_infill_density": value}))
+
+
+def test_omitted_infill_keeps_the_preset_value(tmp_path, monkeypatch):
+    folder, _, loaded, _ = _setup(tmp_path, monkeypatch)
+    _preset_infill(tmp_path, "30%")
+    (folder / "print.json").write_text(json.dumps({"parts": {"part.stl": {"up": [1, 0, 0]}}}))
+    export.run(str(folder))
+    assert loaded[0]["sparse_infill_density"] == "30%"
+
+
+def test_a_sweep_winner_at_the_preset_infill_keeps_the_preset_value(tmp_path, monkeypatch):
+    sweep = _sweep(parts={"part.stl": {"winner": 0, "rows": [
+        {"status": "PASS", "up": [0, 0, 1], "supports": "tree", "infill": None}]}})
+    folder, _, loaded, _ = _setup(tmp_path, monkeypatch, sweep=sweep)
+    _preset_infill(tmp_path, "30%")
+    export.run(str(folder))
+    assert loaded[0]["sparse_infill_density"] == "30%"

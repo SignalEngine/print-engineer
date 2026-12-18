@@ -1,4 +1,4 @@
-Written for print-engineer 0.3.0. Use before printing a 3D-printed assembly, or when printed parts rattle, jam, fall apart or need supports: checks fit at printed size, what holds each part, motion, and real slicer supports.
+Written for print-engineer 0.4.0. Use before printing a 3D-printed assembly, or when printed parts rattle, jam, fall apart or need supports: checks fit at printed size, what holds each part, motion, and real slicer supports.
 
 # print-engineer
 
@@ -16,7 +16,8 @@ example.
 1. Ask at most 3 questions with AskUserQuestion: what it does and what load it carries; what it must fit with, with
    measured sizes in mm; which material (default PLA) and how the parts join (clips, melt-in threaded inserts,
    glue or screws), asked together in one question. Save the join answer in `print-engineer.json` (Step 0 then
-   skips its question).
+   skips its question). For inserts or screws, also find out the screw size and length and the insert product.
+   Then do the Requirements section below (the risk question and `requirements.json`) before any drawing.
 2. Draw it in build123d (installed with print-engineer). Every size is a named parameter at the top of the script.
    If the user explicitly chooses SolidCraft, use it when the optional `solidcraft` extra is installed; otherwise offer build123d or explain how to install `print-engineer[solidcraft]`.
    When a SolidCraft plugin could save modeling work, look for a project-specific match before drawing. Follow the
@@ -24,9 +25,11 @@ example.
    New CAD scripts should use `print_engineer.design.Assembly` for `mates.json`, `assembly.json` and `print.json`;
    hand-written metadata remains supported for existing projects. Keep physical travel, removability, materials,
    print orientation and assembly order explicit in the design script.
-3. Take joints with proven sizes from `print_engineer.parts` (pin, catch, glue_key, pivot, cradle, cable_channel) and
-   gaps from the fit table (`fits.gap(kind, material)`). Never type a gap number. A dovetail has no proven gap: raise it
-   with the user and require a gap established by a test print before using one; do not guess or type a clearance.
+3. Take joints with proven sizes from `print_engineer.parts` (pin, catch, glue_key, pivot, cradle, cable_channel,
+   screw_boss, nut_trap) and
+   gaps from the fit table (`fits.gap(kind, material)`). Never type a gap number. A joint with no row has no proven gap: raise it
+   with the user and have them print the calibration plate (`print-engineer calibrate plate DIR`, then `calibrate record`),
+   or add a row to their user fit file; do not guess or type a clearance.
 4. Export each part as STL (STEP too, if wanted) in its assembled position, all into one folder, and write the four
    JSON files of Step 1.
 
@@ -41,15 +44,18 @@ Save the answer in `<eng folder>/print-engineer.json`:
     {"join": "clip"}
 
 Values: `clip`, `insert`, `glue`, `screw`. One joint may differ: add `"join"` and `"why"` to its row in `mates.json`.
-Only clips and glue have proven sizes in this version. For `insert` and `screw`, `check` prints a NOTE: it did not check
-those joints. Say so to the user. Never invent a hole size.
+For `insert` and `screw`, draw each screw with `parts.screw_boss` or `parts.nut_trap` and copy its `screw` mate into
+`mates.json`: one mate per screw. Inserts use published hole sizes, not sizes measured on this printer; `check` says so in a
+NOTE. A screw driven straight into plastic (`self-tap`) and a nut pocket have no default size: they need the user's result
+from `examples/fastener-strip`. A joint with no `screw` mate gets a NOTE: it was not checked. Say so to the user. Never type
+or invent a hole size.
 
 ## Step 1: describe the assembly
 
 One eng folder with an STL per part, all exported in the same assembled position, and:
 
 - `mates.json`: each pair that touches, with its kind (`glue`, `slide`, `rotate`, `pivot-hold`, `print-in-place`,
-  `snap`) and material.
+  `snap`, `screw`) and material.
 - `assembly.json`: the build order, what is fixed, what is glued, what moves.
 - `print.json`: which direction is up for each part.
 - `print-engineer.json`: the join style from step 0, and `"around"`: `[]` if the design stands alone, else
@@ -108,3 +114,20 @@ weaken limits to make a row pass. Do not treat an old report as current.
 ## Research first (for big or unfamiliar requests)
 
 Before drawing a new mechanism, a design with a bought part missing from the registry, or anything that moves under power, follow `references/research.md`: research at least five proven designs, present 2-3 approaches and let the user choose, source or measure bought-part sizes, record sourced sums in the design folder's `research.md`, then print one test piece first. Small, simple requests skip this step. Keep a bought part with the design: `print-engineer bought add <name> ... --folder <eng folder>`; a re-check anywhere then finds it.
+
+## Requirements (before drawing, every design)
+
+- Before ANY drawing, every new design gets a `<eng folder>/requirements.json` (as `references/materials.md` says).
+  It needs all 8 keys: `consequence`, `if_it_breaks`, `risks`, `material`, `part_materials`, `environment`, `motion`, `loads`.
+- Ask the user the risk question every time, even when there is no load and no heat: "Does it touch food, work as
+  medical equipment, go near a child, a vehicle, mains power, pressure or fire, or carry a load over a person?" (the
+  risk words are `injury`, `fire`, `road`, `pressure`, `mains`, `child`, `food`). Put the answer in `risks`; set
+  `consequence` to `high` when a failure could hurt someone.
+- A "yes" to any item in that question stops the design. Record medical use or a load over a person as `injury`, and a
+  vehicle as `road`.
+- If the user names any risk word, or `consequence` is `high`, stop before CAD and say why. If the user does not
+  answer, treat the risk as unknown: do not draw, and say why.
+- With question 1 of "Draw it", also ask: load, torque, speed, travel, cycles, the hottest temperature, and what happens if it breaks.
+- Run `"$PE" requirements <folder>` before drawing and show the user the `CHOOSE` lines.
+- On a `refused` line, stop and tell the user. Do not draw.
+- `check` repeats the `req` lines.

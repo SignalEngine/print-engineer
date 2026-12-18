@@ -1,0 +1,30 @@
+{
+ "steps": [
+  {
+   "add": [
+    "holder.stl"
+   ],
+   "down": "-z"
+  },
+  {
+   "add": [
+    "insert.stl"
+   ],
+   "down": "-z"
+  },
+  {
+   "add": [
+    "lid.stl"
+   ]
+  }
+ ],
+ "fixed": [
+  "holder.stl"
+ ],
+ "glued": [
+  [
+   "lid.stl",
+   "holder.stl"
+  ]
+ ]
+}

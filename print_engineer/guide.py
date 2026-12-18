@@ -12,11 +12,12 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from collections import Counter
 
 import numpy
 import trimesh
 
-from print_engineer import check, fits, hold, jobs, render, slop
+from print_engineer import check, fits, hold, jobs, render, report, screws, slop
 
 FPS = 8
 SLIDE_FRAMES = 12                                        # 1.5 s per part
@@ -78,13 +79,24 @@ def plan(folder):
 
         entry["consumables"] += [jobs.note(a["stock"][p]) for p in added if p in a["stock"]]
         entry["consumables"] += [f"glue: {x} to {y}" for x, y in a["glued"] if completes(x, y)]
+        hardware = []
         for m in mates:
             if not completes(m["a"], m["b"]):
+                continue
+            if m["kind"] == "screw":    # the mate's own method names the hardware, whatever the join style says
+                error = screws.validate(m)
+                if error:               # check.py FAILs this mate; the guide lists only what a checked mate names
+                    entry["notes"].append(f"screw mate {m.get('a')}~{m.get('b')} left out of the hardware list: {error}")
+                    continue
+                entry["tools"] += ["screwdriver"] + ["soldering iron + insert tip"] * (m["method"] == "insert")
+                hardware += [f"{m['size']} x {m['screw_length']:g} screw"]
+                hardware += {"insert": [f"{m.get('product')} insert"], "nut": [f"{m['size']} nut"]}.get(m["method"], [])
                 continue
             if m.get("join", style.get("join")) == "insert" and ("join" in m or m["kind"] not in fits.MOVING_FITS):
                 entry["tools"].append("soldering iron + insert tip")
             if m["kind"] == "snap":
                 entry["notes"].append("press until it clicks")
+        entry["consumables"] += [f"{n} x {text}" for text, n in Counter(hardware).items()]    # one line per kind, with its count
         for key in ("tools", "consumables", "notes"):
             entry[key] = list(dict.fromkeys(entry[key]))
         out.append(entry)
@@ -155,8 +167,8 @@ def _draw(folder, steps, out):
         for step in steps:
             names = [p["part"] for p in step["parts"]]
             # the still picture: the new parts part way out, so that each one is seen
-            _shot(meshes, step, {n: starts[n] * 0.6 for n in names}, shown + names, corners,
-                  os.path.join(out, f"step-{step['number']}.png"), (1000, 750))
+            with report.replacing(os.path.join(out, f"step-{step['number']}.png")) as png:
+                _shot(meshes, step, {n: starts[n] * 0.6 for n in names}, shown + names, corners, png, (1000, 750))
             for name in names:
                 shown.append(name)
                 for i in range(SLIDE_FRAMES + 1):
@@ -166,18 +178,20 @@ def _draw(folder, steps, out):
                 frames[-1] = (frames[-1][0], HOLD_S)
         frames[-1] = (frames[-1][0], END_S)
         listing = os.path.join(work, "frames.txt")
-        with open(listing, "w", encoding="utf-8") as f:
+        with open(listing, "w", encoding="utf-8") as f:     # report: temp dir, made by this run
             for png, seconds in frames:
                 f.write(f"file '{png}'\nduration {seconds}\n")
             f.write(f"file '{frames[-1][0]}'\n")      # the concat reader drops the last duration without this
         read = ["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", listing]
         gif = [*read, "-vf", f"fps={FPS},split[a][b];[a]palettegen=max_colors=64[p];[b][p]paletteuse=dither=none",
-               "-loop", "0", os.path.join(out, "assembly.gif")]
-        mp4 = [*read, "-vf", f"fps={FPS},format=yuv420p", "-movflags", "+faststart", os.path.join(out, "assembly.mp4")]
-        for command in (gif, mp4):
-            r = subprocess.run(command, capture_output=True, text=True, timeout=600)
-            if r.returncode:
-                raise RuntimeError(f"ffmpeg failed: {' '.join(r.stderr.split())[-200:]}")
+               "-loop", "0"]
+        mp4 = [*read, "-vf", f"fps={FPS},format=yuv420p", "-movflags", "+faststart"]
+        for command, name in ((gif, "assembly.gif"), (mp4, "assembly.mp4")):
+            with report.replacing(os.path.join(out, name)) as video:
+                command.append(video)       # each list runs once
+                r = subprocess.run(command, capture_output=True, text=True, timeout=600)
+                if r.returncode:
+                    raise RuntimeError(f"ffmpeg failed: {' '.join(r.stderr.split())[-200:]}")
 
 
 def main(folder):
@@ -195,7 +209,11 @@ def main(folder):
         print(problem, file=sys.stderr)
         return 2
     out = os.path.join(folder, "guide")
-    os.makedirs(out, exist_ok=True)
+    try:
+        report.folder(out)
+    except OSError as e:
+        print(f"guide not drawn: {e}", file=sys.stderr)
+        return 2
     for old in glob.glob(os.path.join(glob.escape(out), "step-*.png")):
         os.remove(old)
     try:
@@ -203,7 +221,6 @@ def main(folder):
     except (OSError, RuntimeError, subprocess.TimeoutExpired) as e:
         print(f"guide not drawn: {e}", file=sys.stderr)
         return 2
-    with open(os.path.join(out, "guide.md"), "w", encoding="utf-8") as f:
-        f.write(markdown(steps))
+    report.write_text(os.path.join(out, "guide.md"), markdown(steps))
     print(f"guide written: {os.path.join(out, 'guide.md')} ({len(steps)} steps)")
     return 0

@@ -17,7 +17,7 @@ sed -n '/^## Try it in 60 seconds/,/^## /p' probe/README.md | sed -n '1,/^```$/!
     | sed 's#https://github.com/SignalEngine/print-engineer#/tmp/repo.bundle print-engineer#' > quick.sh
 grep -qxF './install.sh' quick.sh || fail "the README install line was not found"
 set -e; . ./quick.sh; set +e
-for example in drawer-rattle falls-apart openscad-box from-a-request; do
+for example in drawer-rattle falls-apart openscad-box from-a-request shaped-pocket screwed-lid; do
     bash "examples/$example/run.sh" > got.txt || fail "$example exit $?"
     diff "examples/$example/expected.txt" got.txt || fail "$example differs"
 done

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Which way up, which supports, how much infill? Real slices of every printed part.
-Usage: print-engineer slice-sweep <folder> [--part a.stl] [--printer P] [--orca PATH]. Reads <folder>/print.json (printable.py's file; optional "infill" percent per part, default 15) and
+Usage: print-engineer slice-sweep <folder> [--part a.stl] [--printer P] [--orca PATH]. Reads <folder>/print.json (printable.py's file; optional "infill" percent per part, default the process preset's) and
 never writes it. Stage 1: print.json's "up" and the 3 biggest flat faces turned down, each with supports none, tree and
 normal. A "none" row passes only if printable.check_part passes it; a supports row needs a clean slice and bed contact.
 Winner: least support material, then shortest print. Stage 2: the winner again at other infills, for the reader to pick.
@@ -21,11 +21,11 @@ import numpy as np
 import trimesh
 
 from print_engineer import jobs as jobslib
-from print_engineer import printable
+from print_engineer import printable, report
 
 FLAT_FACES = 3
 SUPPORTS = ("none", "tree", "normal")       # also the order that breaks a tie
-INFILL, INFILL_CHOICES = 15, (15, 25, 40)
+INFILL_CHOICES = (15, 25, 40)         # the winner is also sliced at these; None = the preset's own infill
 SAME_UP_DEG, MAX_UPS = 5, 4
 SUPPORT_AREAS = re.compile(r"\((\d+) tree / \d+ bridges-free blocks\)")     # sweep.md wording only; sweep.json keeps the reason
 
@@ -91,10 +91,11 @@ def _row(up, supports, infill, reason=""):
             "support_blocks": None, "support_grams": None, "grams": None, "hours": None}
 
 
-def _slice(row, stl, deadline, profile):
-    """Fills the row from one slice_gate.py run; PASS only when every number it needs was printed."""
+def _slice(row, stl, deadline, profile, entry):
+    """Fills the row from one slice_gate.py run at the row's infill and the part's walls; PASS only when every number
+    it needs was printed."""
     code, out = printable._run(deadline, printable.SLICE_GATE, stl, "--supports", row["supports"],
-                               "--infill", str(row["infill"]), *profile)
+                               *jobslib.slice_flags({**entry, "infill": row["infill"]}), *profile)
     if code != 0:
         row["reason"] = f"slice_gate.py exit {code}: {' '.join(out.split())[-300:]}"
         return
@@ -145,13 +146,13 @@ def _orient(path, up, out):
         return out, None, f"{type(e).__name__}: {e}"
 
 
-def _stage1(path, up, oriented, supports, infill, profile):
+def _stage1(path, up, oriented, supports, entry, profile):
     stl, bed, fault = oriented
-    row = _row(up, supports, infill)
+    row = _row(up, supports, entry["infill"])
 
     def work(deadline):
         if supports == "none":
-            judged = printable.check_part(path, {"up": up}, None, profile)  # the one rule; it turns the part itself
+            judged = printable.check_part(path, {**entry, "up": up}, None, profile)    # the one rule, at the part's settings
             row["support_blocks"] = judged["support_blocks"]
             if judged["status"] != "PASS":
                 row["reason"] = judged["reason"]
@@ -163,16 +164,21 @@ def _stage1(path, up, oriented, supports, infill, profile):
         elif bed < printable.BED_MIN_MM2:
             row["reason"] = f"bed contact {bed} mm2 < {printable.BED_MIN_MM2} ({printable.BED_SOURCE})"
             return
-        _slice(row, stl, deadline, profile)
+        _slice(row, stl, deadline, profile, entry)
 
     return _guarded(row, work)
 
 
 def sweep_part(path, entry, pool, profile=()):
     with tempfile.TemporaryDirectory() as work:
-        up, infill = None, INFILL
+        up, infill = None, None
+        problem = jobslib.settings_problem(os.path.basename(path), entry)
+        if problem:
+            up = entry.get("up") if isinstance(entry, dict) else None
+            return {"rows": [_row(up, "none", infill, problem)], "winner": None, "infill_rows": []}
         try:
-            infill = entry.get("infill", INFILL)
+            infill = entry.get("infill")      # None: slice at the process preset's infill
+            entry = {**entry, "infill": infill}     # every slice at the part's walls (not swept); rows set their infill
             up = entry["up"]
             printable._oriented(path, up, os.path.join(work, "check.stl"))      # a bad "up" or mesh stops here
             faces = _flat_faces(trimesh.load(path, force="mesh"))
@@ -181,7 +187,7 @@ def sweep_part(path, entry, pool, profile=()):
         except Exception as e:
             return {"rows": [_row(up, "none", infill, f"{type(e).__name__}: {e}")], "winner": None, "infill_rows": []}
         turned = list(pool.map(lambda i: _orient(path, ups[i], os.path.join(work, f"up{i}.stl")), range(len(ups))))
-        rows = list(pool.map(lambda c: _stage1(path, ups[c[0]], turned[c[0]], c[1], infill, profile),
+        rows = list(pool.map(lambda c: _stage1(path, ups[c[0]], turned[c[0]], c[1], entry, profile),
                              [(i, s) for i in range(len(ups)) for s in SUPPORTS]))
         order = rank(rows)
         if not order:
@@ -192,10 +198,14 @@ def sweep_part(path, entry, pool, profile=()):
         def again(percent):
             row = _row(won["up"], won["supports"], percent)
             row["support_blocks"] = won["support_blocks"]
-            return _guarded(row, lambda deadline: _slice(row, stl, deadline, profile))
+            return _guarded(row, lambda deadline: _slice(row, stl, deadline, profile, entry))
 
         infills = list(pool.map(again, dict.fromkeys((infill, *INFILL_CHOICES))))
         return {"rows": rows, "winner": order[0], "infill_rows": infills, "orientations": names}
+
+
+def _infill(percent):
+    return "preset" if percent is None else f"{percent}%"
 
 
 def _table(rows, labels, note, names):
@@ -207,7 +217,7 @@ def _table(rows, labels, note, names):
              "|---" * (10 if note else 9) + "|"]
     for label, r in zip(labels, rows):
         up = None if r["up"] is None else names.get(json.dumps(r["up"]), json.dumps(r["up"]))
-        cells = [label, cell(up), r["supports"], cell(r["infill"], "{}%"), r["status"],
+        cells = [label, cell(up), r["supports"], _infill(r["infill"]), r["status"],
                  cell(r["support_grams"], "{:.1f}"), cell(r["grams"], "{:.1f}"), cell(r["hours"], "{:.2f}"),
                  cell(SUPPORT_AREAS.sub(r"(slicer: \1 support areas)", " ".join(r["reason"].split())))]
         lines.append("| " + " | ".join(cells + ([cell(" ".join(note.split()))] if note else [])) + " |")
@@ -225,7 +235,8 @@ def markdown(data):
         else:
             w = rows[won]
             out += [f"USE THIS: {names.get(json.dumps(w['up']), json.dumps(w['up']))}, supports {w['supports']}, "
-                    f"infill {w['infill']}%, {w['grams']:.1f} g, {w['hours']:.2f} h", ""]
+                    f"infill {_infill(w['infill'])}, " + (f"walls {part['walls']}, " if part.get("walls") is not None else "")
+                    + f"{w['grams']:.1f} g, {w['hours']:.2f} h", ""]
             if w["supports"] != "none":
                 out += ["The winner uses supports. It is a proposal until you approve the support.", ""]
         order = rank(rows)
@@ -254,6 +265,12 @@ def saved_problem(old):
         if missing:
             return f"part {name} has no {', '.join(missing)}"
     return None
+
+
+def _lacks_infill(kept):
+    """True when a saved row has no "infill" key (null is valid: the preset's; a missing key is not)."""
+    return any(isinstance(r, dict) and "infill" not in r for k in ("rows", "infill_rows") if isinstance(kept.get(k), list)
+               for r in kept[k])
 
 
 def main(folder, part=None, printer=None):
@@ -303,35 +320,45 @@ def main(folder, part=None, printer=None):
                           "re-run slice-sweep without --part", file=sys.stderr)
                     return 2
                 result["parts"] = old["parts"]
+                gone = [n for n in list(result["parts"])
+                        if _lacks_infill(result["parts"][n])
+                        or (n in todo and "+" in n
+                            and result["parts"][n].get("members") != jobslib.member_key(todo[n]["members"]))]
+                for n in gone:      # a joined key says nothing about which parts it joined: only "members" does
+                    del result["parts"][n]
+                if gone:
+                    print(f"NOTE saved rows dropped (members or infill missing or changed, swept again if named): {', '.join(gone)}",
+                          flush=True)
             failed = False
             with ThreadPoolExecutor(jobs(os.cpu_count() or 1)) as pool, tempfile.TemporaryDirectory() as joined_dir:
                 for name in [part] if part is not None else list(todo):
                     job = todo[name]
                     if job["problem"]:
-                        swept = {"rows": [_row(None, "none", INFILL, job["problem"])], "winner": None, "infill_rows": []}
+                        swept = {"rows": [_row(None, "none", None, job["problem"])], "winner": None, "infill_rows": []}
                     else:
                         try:
                             swept = sweep_part(jobslib.stl(folder, job, joined_dir), job["entry"], pool, profile)
                         except Exception as e:      # a joined member that cannot be read
-                            swept = {"rows": [_row(None, "none", INFILL, f"{name}: {e}")], "winner": None, "infill_rows": []}
+                            swept = {"rows": [_row(None, "none", None, f"{name}: {e}")], "winner": None, "infill_rows": []}
                     swept["print_json_supports_reason"] = job["listed"]
+                    swept["members"] = jobslib.member_key(job["members"])
+                    if job["entry"].get("walls") is not None:
+                        swept["walls"] = job["entry"]["walls"]
                     result["parts"][name] = swept
                     if swept["winner"] is None:
                         failed = True
                         print(f"FAIL {name}: no row passed", flush=True)
                     else:
                         w = swept["rows"][swept["winner"]]
-                        print(f"PASS {name}: up={w['up']} supports={w['supports']} infill={w['infill']}% "
+                        print(f"PASS {name}: up={w['up']} supports={w['supports']} infill={_infill(w['infill'])} "
                               f"support={w['support_grams']:.1f}g total={w['grams']:.1f}g hours={w['hours']:.2f}",
                               flush=True)
     except printers.SetupError as e:
         print(e, file=sys.stderr)
         return 2
 
-    with open(saved, "w", encoding="utf-8") as f:
-        json.dump(result, f, indent=1)
-    with open(os.path.join(folder, "sweep.md"), "w", encoding="utf-8") as f:
-        f.write(markdown(result))
+    report.write_text(saved, json.dumps(result, indent=1))
+    report.write_text(os.path.join(folder, "sweep.md"), markdown(result))
     return 1 if failed else 0
 
 

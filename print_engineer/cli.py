@@ -46,11 +46,30 @@ def _parser():
     add_part.add_argument("--keepout", nargs=7, action="append", default=[], metavar=("NAME", "X", "Y", "Z", "OX", "OY", "OZ"),
                           help="room no printed part may fill: size X Y Z, offset OX OY OZ from the part centre (repeatable)")
     add_part.add_argument("--folder", help="write to DIR/bought-parts.json, kept with the design, instead of your user registry")
+    command("requirements", "check requirements.json: safety factor, material heat, load strength (always the across-layer value)")
+    cal = command("calibrate", "print a calibration plate, then write your measured fit rows", None).add_subparsers(
+        dest="calibrate_command", required=True)
+    plate = cal.add_parser("plate", help="write the calibration plate into a new folder")
+    plate.add_argument("folder")
+    plate.add_argument("--material", default="PLA", help="the filament material the plate is printed in (default PLA)")
+    rec = cal.add_parser("record", help="write your fit rows, hole pairs and slicer advice from a filled results.json")
+    rec.add_argument("results", help="DIR/results.json")
     return p
 
 
 def main(argv=None):
-    a = _parser().parse_args(argv)
+    from print_engineer import fits
+    try:
+        return _run(_parser().parse_args(argv))
+    except fits.FitFileError as e:      # a wrong user fit file: one line, exit 2
+        print(str(e), file=sys.stderr)
+        return 2
+
+
+def _run(a):
+    if a.command in ("printable", "guide", "probe", "finish", "export", "look", "view"):
+        from print_engineer import fits
+        fits.read_user(fits.user_path())      # a wrong user fit file stops here, before any work
     if a.command in ("printable", "orient", "slice-sweep", "export", "finish") and a.orca:
         os.environ["ORCA_SLICER"] = a.orca      # before slice_gate is imported; its subprocesses inherit it
     if a.command == "check":
@@ -71,6 +90,16 @@ def main(argv=None):
     if a.command == "orient":
         from print_engineer import orient
         return orient.main(a.stl, a.printer, a.write)
+    if a.command == "calibrate":
+        from print_engineer import calibrate
+        try:
+            lines = (calibrate.make_plate(a.folder, a.material).splitlines() if a.calibrate_command == "plate"
+                     else calibrate.record(a.results))
+        except (calibrate.CalibrateError, OSError, ValueError, OverflowError) as e:
+            print(" ".join(str(e).split()), file=sys.stderr)
+            return 2
+        print("\n".join(lines))
+        return 0
     if a.command == "doctor":
         from print_engineer import doctor
         return doctor.main()
@@ -96,6 +125,9 @@ def main(argv=None):
         from print_engineer import probe
         probe.main(a.folder)
         return 0
+    if a.command == "requirements":
+        from print_engineer import requirements
+        return requirements.main(a.folder)
     from print_engineer import view
     return view.main(a.folder)
 

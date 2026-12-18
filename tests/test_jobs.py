@@ -38,9 +38,39 @@ def test_links_are_transitive_and_a_lone_part_keeps_its_name(tmp_path):
 def test_members_with_another_up_or_infill_are_a_problem(tmp_path):
     f = folder(tmp_path, PARTS, [link("a.stl", "b.stl")],
                {"a.stl": {"up": [0, 0, 1]}, "b.stl": {"up": [0, 0, 1], "infill": 25}})
-    assert "same up and infill" in jobs.read(f)[0]["problem"]
+    assert "same up, infill and walls" in jobs.read(f)[0]["problem"]
     f = folder(tmp_path, PARTS, [link("a.stl", "b.stl")],
-               {"a.stl": {"up": [0, 0, 1], "infill": 15}, "b.stl": {"up": [0, 0, 2]}})
+               {"a.stl": {"up": [0, 0, 1], "infill": 15}, "b.stl": {"up": [0, 0, 2], "infill": 15}})
+    assert jobs.read(f)[0]["problem"] is None
+    f = folder(tmp_path, PARTS, [link("a.stl", "b.stl")],
+               {"a.stl": {"up": [0, 0, 1], "infill": 15}, "b.stl": {"up": [0, 0, 1]}})
+    assert jobs.read(f)[0]["problem"] is not None          # omitted = the preset's value, which need not be 15
+
+
+@pytest.mark.parametrize("a, b", [({}, {"infill": 15}), ({"infill": 15}, {}), ({"infill": 15}, {"infill": 15}),
+                                  ({"walls": 3}, {}), ({}, {})])
+def test_a_joined_job_does_not_depend_on_member_order(tmp_path, a, b):
+    """Review F5: both member orders give the same verdict and the same slicer flags."""
+    got = []
+    for first, second in ((a, b), (b, a)):
+        f = folder(tmp_path, PARTS, [link("a.stl", "b.stl")],
+                   {"a.stl": {"up": [0, 0, 1], **first}, "b.stl": {"up": [0, 0, 1], **second}})
+        [job] = jobs.read(f)
+        got.append((job["problem"] is None, jobs.slice_flags(job["entry"]) if job["problem"] is None else None))
+    assert got[0] == got[1]
+    assert got[0][0] == (a == b)
+
+
+def test_members_with_other_walls_are_a_problem(tmp_path):
+    f = folder(tmp_path, PARTS, [link("a.stl", "b.stl")],
+               {"a.stl": {"up": [0, 0, 1], "walls": 3}, "b.stl": {"up": [0, 0, 1], "walls": 4}})
+    problem = jobs.read(f)[0]["problem"]
+    assert "a.stl and b.stl" in problem and "same up, infill and walls" in problem and "\n" not in problem
+    f = folder(tmp_path, PARTS, [link("a.stl", "b.stl")],
+               {"a.stl": {"up": [0, 0, 1], "walls": 2}, "b.stl": {"up": [0, 0, 1]}})
+    assert jobs.read(f)[0]["problem"] is not None          # raw values: absent is not the same as 2
+    f = folder(tmp_path, PARTS, [link("a.stl", "b.stl")],
+               {"a.stl": {"up": [0, 0, 1], "walls": 3}, "b.stl": {"up": [0, 0, 1], "walls": 3}})
     assert jobs.read(f)[0]["problem"] is None
 
 

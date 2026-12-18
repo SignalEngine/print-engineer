@@ -96,7 +96,8 @@ The fit and hold checks need only the install above. Supports, walls and best wa
    parts that stay together join:
    - glue: they are glued. A lid that slides off is still fine: its own joint is a sliding one.
    - clips: they snap together.
-   - melt-in threaded inserts or screws: shown as a NOTE, not checked yet.
+   - melt-in threaded inserts or screws: each screw has its own `screw` mate, and `check` probes its holes. A joint with no
+     `screw` mate is shown as a NOTE, not checked.
    - A snap-on lid: answer for the other parts; Claude sets the lid up as a snap joint. A snap joint gets a bending
      check of its clip arm (length, thickness, width and how far it bends, parts modelled touching), not a gap row.
      `print-engineer probe` lists it as "bending check, no gap row".
@@ -115,10 +116,9 @@ The fit and hold checks need only the install above. Supports, walls and best wa
    - wall: make it thicker than the printed minimum.
    - no fit row: a line ending in `(no fit row for (slide, PETG))` (`probe` says "no fit row: print a test piece
      first") means the table has no measured gap for that joint and material yet. Print a small test piece of that
-     joint at 2-3 gaps, keep the one that works, and add a row to `print_engineer/fits.py` with that print as its
-     source, for example
-     `Row("slide", "PETG", 0.30, 0.45, "my test piece 2026-12-10: 0.30 slides, 0.20 jams", "a1"),`
-     (kind, material, gap per side, loose limit, source, rank).
+     joint at 2-3 gaps, keep the one that works, and add a row to your fit file (see "Your own fit rows" below) with
+     that print as its source. For slide, rotate, press, dovetail and pivot-hold, `print-engineer calibrate plate DIR
+     --material PETG` makes the test piece for you and `calibrate record` writes the row.
      `a1` is the rank for your own test print, on any printer.
 
    PASS: print it.
@@ -147,8 +147,8 @@ source of the value it checked against at the end of each line. It prints no sug
 | glue | PLA | 0.15 | design value: glued joins 0.15 per side |
 | slide | PLA | 0.3 | FDM design rules: free sliding fit 0.25-0.3 per side |
 | rotate | PLA | 0.3 | FDM mechanism rules: printed shaft in hole 0.25-0.3 per side |
-| rotate | PETG-CF | 0.275 | A1 test strip 2026-12-03: 2.3 hole for a 1.75 filament pin (2.0 seized) |
-| pivot-hold | PLA | 0.2 | A1 strip v2 hand test 2026-12-07 (J20/J25 pass, J30 fail); limits measured by slop on the test strip meshes |
+| rotate | PETG-CF | 0.275 | maintainer test print 2026-12-03, Bambu Lab A1, 0.4 stainless, Generic PETG-CF @BBL A1: 2.3 hole turns on a 1.75 filament pin, 2.0 seized |
+| pivot-hold | PLA | 0.2 | maintainer test print 2026-12-07 (strip v2), Bambu Lab A1, 0.4 stainless, Generic PLA @BBL A1: 0.20 and 0.25 pass, 0.30 fails; limits measured by slop on the strip meshes |
 | print-in-place | PLA | 0.71 | measured from a proven print-in-place file (4 rings): 0.71-0.73; FDM mechanism rules: >= 0.4 |
 
 Per side: a 0.30 mm slide gap makes the lid 0.60 mm narrower than its opening.
@@ -158,8 +158,9 @@ Per side: a 0.30 mm slide gap makes the lid 0.60 mm narrower than its opening.
 - Gaps are per side. Rows are ranked: measured on a Bambu Lab A1 test print (`a1`), then measured from a proven
   file, then a published guide. The `a1` rows were measured on a Bambu Lab A1. The others are from published guides,
   not measured.
-- Printed size is the CAD play (or gap) minus and plus the printer error, 0.1 mm per surface. It lives in
-  `print_engineer/fits.py` (the `printer-error` row) and is not settable yet.
+- Printed size is the CAD play (or gap) minus and plus the printer error, 0.1 mm per surface until you measure your
+  holes. `calibrate record` reads your measured hole pairs at each coupon's pin size and saves the result as that
+  row's `error_basis_mm`; a row without one (shipped or hand-written) keeps the 0.1 mm.
 - Real printers vary by about that much again, so a borderline PASS can still print tight.
 - A joint kind and material with no row is a FAIL, not a guess.
 - Slicing defaults to a Bambu Lab A1 with generic PLA; `--printer` changes it. On another printer (a Prusa MK4, say)
@@ -199,10 +200,11 @@ print. The results go to `sweep.md` and `sweep.json`; `print.json` is not change
 The openscad-box lid, with `print.json` set to `up [0, 0, 1]` (the wrong way):
 
 ```
-USE THIS: flat face 1 down (2063.9 mm2), supports none, infill 15%, 4.7 g, 0.25 h
+USE THIS: flat face 1 down (2063.9 mm2), supports none, infill preset, 4.7 g, 0.25 h
 ```
 
 Flat face 1 is the top of the lid, so the lid prints upside down (`up [0, 0, -1]`). `orient` picks the same way up.
+`infill preset` means the process preset's own infill: the lid's `print.json` sets none (the A1 0.20 Standard preset uses 15 %).
 The winner is then sliced again at 15, 25 and 40 % infill. For the lid that gives 4.7 g, 4.9 g and 5.2 g, and
 0.25 h, 0.25 h and 0.26 h. You pick the infill. A winner with supports is only a proposal: approve the support first.
 
@@ -240,7 +242,7 @@ solids and the `mates.json` and `assembly.json` rows that check them. To export 
 .venv/bin/python -c "from print_engineer.parts import catch; [m.export(f'{n}.stl') for n, m in catch.build({})['solids'].items()]"
 ```
 
-`cradle`, `dovetail` and `pin` need parameters; their docstrings say which.
+`cradle`, `dovetail`, `nut_trap`, `pin` and `screw_boss` need parameters; their docstrings say which.
 
 | Part | What it does |
 |---|---|
@@ -249,8 +251,10 @@ solids and the `mates.json` and `assembly.json` rows that check them. To export 
 | `cradle` | An open pocket for a bought board, held in by your cover. The plug's space is cut out. Pass `"folder"` (the design folder) to find a part kept there. |
 | `dovetail` | A sliding dovetail: slot in the base, tongue on the rail. You choose the gap; none is proven yet. |
 | `glue_key` | Pegs and sockets that line up a glued joint, so the part only fits one way round. |
+| `nut_trap` | A hex pocket for a nut and the screw's hole through both parts. You give the pocket size from your own test strip. |
 | `pin` | A length of 1.75 mm filament as a pin, trapped by the parts on both ends. |
 | `pivot` | A print-in-place cone pivot with 12 clicks that holds a pose. |
+| `screw_boss` | A boss with a hole for a melt-in insert (published size) or a screw straight into plastic (your strip result), and the screw's hole through the other part. |
 
 ## Commands
 
@@ -264,6 +268,8 @@ solids and the `mates.json` and `assembly.json` rows that check them. To export 
 | `print-engineer finish <folder> [--printer ...] [--orca ...]` | runs all seven post-drawing stages; stops at the first failure |
 | `print-engineer look <folder>` | writes `look.png`: the assembly and each printed part from several sides, one `LOOK row R column C` line per tile (needs f3d and ffmpeg) |
 | `print-engineer guide <folder>` | writes assembly steps and an animation (needs f3d and ffmpeg) |
+| `print-engineer calibrate plate DIR [--material PLA]` | writes the calibration plate: `DIR/frame`, `DIR/slider`, `DIR/peg`, `DIR/pivots` (each a folder `printable` can slice), `DIR/plate.stl` (one print, 236 x 236 mm) and a `DIR/results.json` to fill in |
+| `print-engineer calibrate record DIR/results.json` | reads your answers and measurements and writes fit rows, hole pairs and slicer advice into your user fit file (the old file is kept as `fits.json.previous`) |
 | `print-engineer probe <folder>` | reports meshes, joints and free directions |
 | `print-engineer bought add <name> --size X Y Z --source {datasheet,step,caliper} --ref <text> [--keepout NAME X Y Z OX OY OZ] [--folder DIR]` | adds a sourced or measured part to your user registry, or with `--folder` to `DIR/bought-parts.json`, kept with the design and read by every check of that folder |
 | `print-engineer view <folder>` | writes an animated `view.glb` and prints a viewer link |
@@ -276,7 +282,7 @@ Big or new requests need research before drawing: find five proven designs, choo
 ## Examples
 
 Each folder has a broken design (`before`), a fixed one (`after`) and the exact output (`expected.txt`).
-`from-a-request` is different: one design the skill drew from a typed request, with its print projects ([its README](examples/from-a-request/README.md)).
+`from-a-request` is different: one design the skill drew from a typed request, with its print projects ([its README](examples/from-a-request/README.md)). `shaped-pocket` and `screwed-lid` are one design each, drawn by their `design.py`. `fastener-strip` is a test print.
 Red marks the part that fails.
 
 ### A drawer that rattles
@@ -310,6 +316,7 @@ PASS foot_l.stl~lid_l0.stl glue/PLA gap=0.15 tight=0.05 loose=0.25 limits=[0.0, 
 PASS foot_l.stl~lid_l1.stl glue/PLA gap=0.15 tight=0.05 loose=0.25 limits=[0.0, 0.3] (design value: glued joins 0.15 per side)
 NOTE entry step=4 drawer.stl goes in past its own stop: not checked
 PASS sweep drawer.stl worst_at=1.25 depth=0.2 strain=0.18% limit=1.0%
+NOTE fits: published (unmeasured) rows used: glue/PLA, slide/PLA; print the calibration plate (print-engineer calibrate plate DIR)
 FAIL: 6/7 checks passed, 0/12 hold rows failed, 0/8 entry rows failed, 0/0 chains failed, 0/1 sweep rows failed
 exit 1
 == after
@@ -322,6 +329,7 @@ PASS foot_l.stl~lid_l0.stl glue/PLA gap=0.15 tight=0.05 loose=0.25 limits=[0.0, 
 PASS foot_l.stl~lid_l1.stl glue/PLA gap=0.15 tight=0.05 loose=0.25 limits=[0.0, 0.3] (design value: glued joins 0.15 per side)
 NOTE entry step=4 drawer.stl goes in past its own stop: not checked
 PASS sweep drawer.stl worst_at=0.25 depth=0.2 strain=0.18% limit=1.0%
+NOTE fits: published (unmeasured) rows used: glue/PLA, slide/PLA; print the calibration plate (print-engineer calibrate plate DIR)
 PASS: 7/7 checks passed, 0/12 hold rows failed, 0/8 entry rows failed, 0/0 chains failed, 0/1 sweep rows failed
 exit 0
 ```
@@ -351,14 +359,15 @@ exit 0
 
 ```
 == before
-PASS pin.stl~base.stl rotate/PETG-CF gap=0.275 tight=0.175 loose=0.375 limits=[0.05, 0.45] (A1 test strip 2026-12-03: 2.3 hole for a 1.75 filament pin (2.0 seized))
+PASS pin.stl~base.stl rotate/PETG-CF gap=0.275 tight=0.175 loose=0.375 limits=[0.05, 0.45] (maintainer test print 2026-12-03, Bambu Lab A1, 0.4 stainless, Generic PETG-CF @BBL A1: 2.3 hole turns on a 1.75 filament pin, 2.0 seized)
 FAIL hold step=2 pin.stl +z travel=None held_by=[] free for at least 3 mm
 FAIL hold step=covers_off pin.stl +z travel=None held_by=[] free for at least 3 mm
 FAIL: 1/1 checks passed, 2/12 hold rows failed, 0/2 entry rows failed, 0/0 chains failed, 0/0 sweep rows failed
 exit 1
 == after
-PASS pin.stl~base.stl rotate/PETG-CF gap=0.275 tight=0.175 loose=0.375 limits=[0.05, 0.45] (A1 test strip 2026-12-03: 2.3 hole for a 1.75 filament pin (2.0 seized))
+PASS pin.stl~base.stl rotate/PETG-CF gap=0.275 tight=0.175 loose=0.375 limits=[0.05, 0.45] (maintainer test print 2026-12-03, Bambu Lab A1, 0.4 stainless, Generic PETG-CF @BBL A1: 2.3 hole turns on a 1.75 filament pin, 2.0 seized)
 PASS part.stl~base.stl glue/PLA gap=0.0 tight=0.05 loose=0.25 limits=[0.0, 0.3] (design value: glued joins 0.15 per side)
+NOTE fits: published (unmeasured) rows used: glue/PLA; print the calibration plate (print-engineer calibrate plate DIR)
 PASS: 2/2 checks passed, 0/13 hold rows failed, 0/3 entry rows failed, 0/0 chains failed, 0/0 sweep rows failed
 exit 0
 ```
@@ -390,12 +399,14 @@ exit 0
 FAIL box.stl~lid.stl slide/PLA gap=0.0 tight=-0.08 loose=0.25 limits=[0.05, 0.45] (FDM design rules: free sliding fit 0.25-0.3 per side)
 NOTE entry step=2 lid.stl goes in past its own stop: not checked
 PASS sweep lid.stl worst_at=None depth=None strain=None% limit=None%
+NOTE fits: published (unmeasured) rows used: slide/PLA; print the calibration plate (print-engineer calibrate plate DIR)
 FAIL: 0/1 checks passed, 0/12 hold rows failed, 0/2 entry rows failed, 0/0 chains failed, 0/1 sweep rows failed
 exit 1
 == after
 PASS box.stl~lid.stl slide/PLA gap=0.198 tight=0.19 loose=0.39 limits=[0.05, 0.45] (FDM design rules: free sliding fit 0.25-0.3 per side)
 NOTE entry step=2 lid.stl goes in past its own stop: not checked
 PASS sweep lid.stl worst_at=None depth=None strain=None% limit=None%
+NOTE fits: published (unmeasured) rows used: slide/PLA; print the calibration plate (print-engineer calibrate plate DIR)
 PASS: 1/1 checks passed, 0/12 hold rows failed, 0/2 entry rows failed, 0/0 chains failed, 0/1 sweep rows failed
 exit 0
 ```
@@ -448,9 +459,47 @@ PASS pin.stl~box.stl rotate/PLA gap=0.3 tight=0.2 loose=0.4 limits=[0.05, 0.45] 
 PASS pin.stl~lid.stl rotate/PLA gap=0.3 tight=0.2 loose=0.4 limits=[0.05, 0.45] (FDM mechanism rules: printed shaft in hole 0.25-0.3 per side)
 PASS box.stl~lid.stl rotate/PLA gap=0.3 tight=0.2 loose=0.4 limits=[0.05, 0.45] (FDM mechanism rules: printed shaft in hole 0.25-0.3 per side)
 PASS plug.stl~box.stl glue/PLA gap=0.0 tight=0.05 loose=0.25 limits=[0.0, 0.3] (design value: glued joins 0.15 per side)
+NOTE fits: published (unmeasured) rows used: glue/PLA, rotate/PLA; print the calibration plate (print-engineer calibrate plate DIR)
 PASS: 4/4 checks passed, 0/27 hold rows failed, 0/4 entry rows failed, 0/0 chains failed, 0/0 sweep rows failed
 exit 0
 ```
+
+### A stepped insert in a shaped pocket
+
+A motor-like insert (a wide body over a small boss) sits in a pocket of a printed holder, and a lid glued on with `glue_key` pegs keeps it in. `design.pocket` cuts the pocket: the insert grown by the slide gap and swept out along its way in ([design.py](examples/shaped-pocket/design.py)).
+
+```
+bash examples/shaped-pocket/run.sh
+```
+```
+PASS insert.stl~holder.stl slide/PLA gap=0.3 tight=0.2 loose=0.4 limits=[0.05, 0.45] (FDM design rules: free sliding fit 0.25-0.3 per side)
+PASS lid.stl~holder.stl glue/PLA gap=0.0 tight=0.05 loose=0.25 limits=[0.0, 0.3] (design value: glued joins 0.15 per side)
+NOTE fits: published (unmeasured) rows used: glue/PLA, slide/PLA; print the calibration plate (print-engineer calibrate plate DIR)
+PASS: 2/2 checks passed, 0/13 hold rows failed, 0/3 entry rows failed, 0/0 chains failed, 0/0 sweep rows failed
+exit 0
+```
+
+### A lid held by four screws
+
+A 60 x 40 x 25 mm PLA box with a flat lid. Four M3 x 8 screws go into melt-in inserts, each in its own boss. `screw_boss` draws the bosses and both holes ([design.py](examples/screwed-lid/design.py)). Each screw gives the same `PASS` line; the two `NOTE` lines say what was not proven.
+
+```
+bash examples/screwed-lid/run.sh
+```
+```
+PASS lid.stl~box.stl screw/PLA gap=None tight=None loose=None limits=[None, None] (insert hole 4 mm (CNC Kitchen dimensions via Qidi guide (URL not recorded) [secondary relay]), clearance hole 3.4 mm)
+PASS lid.stl~box.stl screw/PLA gap=None tight=None loose=None limits=[None, None] (insert hole 4 mm (CNC Kitchen dimensions via Qidi guide (URL not recorded) [secondary relay]), clearance hole 3.4 mm)
+PASS lid.stl~box.stl screw/PLA gap=None tight=None loose=None limits=[None, None] (insert hole 4 mm (CNC Kitchen dimensions via Qidi guide (URL not recorded) [secondary relay]), clearance hole 3.4 mm)
+PASS lid.stl~box.stl screw/PLA gap=None tight=None loose=None limits=[None, None] (insert hole 4 mm (CNC Kitchen dimensions via Qidi guide (URL not recorded) [secondary relay]), clearance hole 3.4 mm)
+NOTE hole sizes are published, not measured on your printer: print examples/fastener-strip
+NOTE screw lid.stl~box.stl pull-out not checked: no load given
+PASS: 4/4 checks passed, 0/0 hold rows failed, 0/2 entry rows failed, 0/0 chains failed, 0/0 sweep rows failed
+exit 0
+```
+
+### A test strip for screws, inserts and nuts
+
+`examples/fastener-strip/strip.stl` is a plate with 24 numbered M3 holes. Print it flat, as it is, and try your own hardware. Numbers 1 to 5 are insert holes (4.0 to 4.4 mm), 6 to 8 are holes for a screw straight into plastic (1.8, 2.4 and 2.791 mm), 9 to 11 are clearance holes (3.2, 3.4 and 3.6 mm) and 12 to 24 are nut pockets (5.45 to 6.0 mm across the flats). `python design.py` prints the full list. Give Claude the sizes that fit. `bash examples/fastener-strip/run.sh` checks that it prints (needs OrcaSlicer).
 
 ## Install
 
@@ -529,6 +578,7 @@ The tests also validate the viewer file:
 | `PE` | `.venv/bin/print-engineer` | the program the example `run.sh` scripts call |
 | `PYTHON` | `python3` | the Python `install.sh` checks and makes `.venv` with |
 | `XDG_CONFIG_HOME` | `~/.config` | the base config folder for the user bought-part registry |
+| `PRINT_ENGINEER_FITS` | unset | overrides the user fit file path (default `$XDG_CONFIG_HOME/print-engineer/fits.json`); a wrong file stops every command that reads it with exit 2 |
 | `PRINT_ENGINEER_BOUGHT` | unset | overrides the user bought-part registry file path, mainly for tests |
 
 Flatpak OrcaSlicer is not supported.
@@ -554,7 +604,7 @@ Make one folder with an STL per part. Export every part in the same, assembled p
 [{"a": "box.stl", "b": "lid.stl", "kind": "slide", "material": "PLA"}]
 ```
 
-`kind` is `glue`, `slide`, `rotate`, `pivot-hold`, `print-in-place` or `snap`.
+`kind` is `glue`, `slide`, `rotate`, `pivot-hold`, `print-in-place`, `snap` or `screw`. `parts.screw_boss` and `parts.nut_trap` write the `screw` rows for you: one per screw, with its size, method, place and length.
 
 `assembly.json`: the build order. Each step except the last says which way is down.
 
@@ -608,7 +658,12 @@ the link is the only lock. Keep it on a private network. Do not put it on the op
 - A part is put in along x, y or z only. A part that goes in by flexing a snap gets a note, not a check. A design can
   pass `check` and still need a twist or a tilt to assemble.
 - The `"why"` of a joint that differs from the saved style is asked for, but not enforced.
-- Heat-set inserts and screws have no proven size yet. `check` prints a note and does not check those joints.
+- Screws: insert holes are published sizes for CNC Kitchen products only (M2 to M5), not measured on your printer. Nut pockets
+  and screws straight into plastic need your own result from `examples/fastener-strip`.
+- The pull-out numbers come from one set of M3 tests in PLA (two pulls each), divided by 4. Any other screw load gets a note:
+  test piece required.
+- A screw is not drawn as a solid, so nothing checks that it fits past other parts, and one screw counts as fully holding:
+  no check stops a part turning about it.
 - The fit table is small: mostly PLA. A missing joint and material pair is a FAIL, not a guess.
 - Parts are pushed along x, y and z, not along diagonals.
 - Strength is only checked as bending strain of clips and flexing tabs.
@@ -622,8 +677,8 @@ the link is the only lock. Keep it on a private network. Do not put it on the op
 - `slice-sweep` runs several slices at once. On machines with 64 or more cores a slice can rarely fail to get a
   virtual display, and that row FAILs. Re-run.
 - Linux is tested. The macOS OrcaSlicer paths are written but untested. Windows is untested.
-- The printer error (0.1 mm per surface) is not settable yet: it lives in `print_engineer/fits.py`.
-- There is no per-printer calibration setting yet.
+- The printer error is 0.1 mm per surface until you record measured hole pairs (`print-engineer calibrate record`).
+- One user fit file is one printer setup. Point `PRINT_ENGINEER_FITS` at another file for another printer.
 - Fit rows today: PLA (glue, slide, rotate, pivot-hold, print-in-place) and PETG-CF rotate. Of these, PLA pivot-hold,
   PLA print-in-place and PETG-CF rotate are measured; the others are from published guides. Other materials need a
   test piece first.
@@ -639,3 +694,25 @@ Built on [OrcaSlicer](https://github.com/SoftFever/OrcaSlicer), [trimesh](https:
 [manifold3d](https://github.com/elalish/manifold), [build123d](https://github.com/gumyr/build123d),
 [f3d](https://f3d.app), [ffmpeg](https://ffmpeg.org) and the [text-to-cad](https://github.com/earthtojake/text-to-cad)
 viewer.
+
+## Your own fit rows
+
+The shipped rows are in `print_engineer/references/fit-rows.json`. Your own rows live in a user file,
+`~/.config/print-engineer/fits.json` (or `$XDG_CONFIG_HOME/print-engineer/fits.json`, or the path in
+`PRINT_ENGINEER_FITS`). A user row replaces the shipped row with the same kind, material and size; a user row for a new
+kind adds one. The file looks like:
+
+```json
+{"version": 1,
+ "rows": [{"kind": "slide", "material": "PETG", "gap": 0.30, "loose_limit": 0.45, "tight_min": 0.10, "moving": true,
+           "source": "my test piece 2026-12-10: 0.30 slides, 0.20 jams", "rank": "a1"}],
+ "holes": [{"material": "PLA", "nominal_mm": 2, "measured_mm": 1.74, "source": "drill shanks"}],
+ "slicer": []}
+```
+
+A wrong file (bad JSON, duplicate row, blank source, gap over 3 mm, unknown rank, a row whose own gap plus the hole
+error is within 0.04 mm of its loose limit, a mate row without `loose_limit`, a row without `gap` or `size`) stops the command with exit 2 and one line naming the row.
+
+To measure instead of guess: `print-engineer calibrate plate DIR --material PLA`, print `DIR/plate.stl`, answer one word
+per gap in `DIR/results.json`, then `print-engineer calibrate record DIR/results.json`. `check` ends with a NOTE
+naming every published (unmeasured) row it used until you have recorded your own.

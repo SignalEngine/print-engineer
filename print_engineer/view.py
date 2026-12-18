@@ -13,7 +13,7 @@ import urllib.parse
 import numpy as np
 import trimesh
 
-from print_engineer import check, hold, sweep
+from print_engineer import check, hold, report, sweep
 
 MAX_TRIANGLES = 950_000
 KEY_S = 0.1
@@ -129,8 +129,7 @@ def glb(folder, out, checks=None):
     if len(steps) > 1:      # with one step nothing would move, and glTF allows no empty animation
         clips.append(_assembly(steps, float((high - low).max())))
     data = _animate(scene.export(file_type="glb"), clips)
-    with open(out, "wb") as f:
-        f.write(data)
+    report.write_bytes(out, data)
     return {"parts": list(solids), "triangles": triangles, "animations": [c[0] for c in clips]}
 
 
@@ -149,7 +148,7 @@ def link(glb_path):
     """The viewer URL of a .glb."""
     cad = os.environ.get("CAD_BIN", "cad")
     run([cad, "server", "start"], "cad server start", 60)      # exits 0 when already up; `status` does so when down too
-    url = json.loads(run([cad, "viewer", "--no-open", "--json", os.path.abspath(glb_path)], "cad viewer"))["url"]
+    url = json.loads(run([cad, "viewer", "--no-open", "--json", os.path.join(os.path.realpath(os.path.dirname(glb_path) or "."), os.path.basename(glb_path))], "cad viewer"))["url"]
     public = os.environ.get("VIEWER_PUBLIC_URL")
     if public:
         to = urllib.parse.urlsplit(public)

@@ -41,6 +41,19 @@ def test_every_upstream_number_is_unchanged():
             assert ours[module].get(scope) == values, f"{module}.{scope}"
         assert not set(ours[module]) - set(scopes), f"new numbers in {module}: {set(ours[module]) - set(scopes)}"
 
+# The seven rows at 0af4d52, when they were Python (ROWS + TIGHT_MIN): kind, material, gap, loose_limit, tight_min.
+OLD_ROWS = [("glue", "PLA", 0.15, 0.30, 0.0), ("slide", "PLA", 0.30, 0.45, 0.05), ("rotate", "PLA", 0.30, 0.45, 0.05),
+            ("rotate", "PETG-CF", 0.275, 0.45, 0.05), ("pivot-hold", "PLA", 0.20, 0.47, 0.05),
+            ("print-in-place", "PLA", 0.71, 0.85, 0.20), ("printer-error", "any", 0.1, None, None)]
+
+
+def test_shipped_rows_keep_the_old_values():
+    rows = {(r["kind"], r["material"]): r for r in json.loads(
+        (HERE.parent / "print_engineer" / "references" / "fit-rows.json").read_text(encoding="utf-8"))}
+    for kind, material, gap, loose, tight in OLD_ROWS:
+        r = rows[(kind, material)]
+        assert (r["gap"], r["loose_limit"], r["tight_min"]) == (gap, loose, tight), (kind, material)
+
 
 def test_a_moved_limit_is_seen():
     source = (HERE.parent / "print_engineer" / "printable.py").read_text(encoding="utf-8")

@@ -13,6 +13,10 @@ from urllib.parse import urlsplit
 
 import manifold3d as mf
 
+if __package__ in (None, ""):  # run as `python3 bought.py`: make the checkout's package importable
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from print_engineer import names  # noqa: E402
+
 PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "references", "bought-parts.json")
 SOURCES = ("caliper", "datasheet", "step")
 
@@ -86,6 +90,9 @@ def load(folder=None):
 
 def add(name, size, source, ref, keepouts=(), folder=None):
     """Write to the user registry, or to <folder>/bought-parts.json when folder is given."""
+    problem = names.plus_problem(name, "bought-parts.json")
+    if problem:
+        raise RegistryError(problem)
     if folder is not None and not os.path.isdir(folder):
         raise RegistryError(f"no such folder: {folder}")
     target = Path(_user_path() if folder is None else folder_path(folder))

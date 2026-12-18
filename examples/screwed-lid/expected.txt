@@ -1,0 +1,8 @@
+PASS lid.stl~box.stl screw/PLA gap=None tight=None loose=None limits=[None, None] (insert hole 4 mm (CNC Kitchen dimensions via Qidi guide (URL not recorded) [secondary relay]), clearance hole 3.4 mm)
+PASS lid.stl~box.stl screw/PLA gap=None tight=None loose=None limits=[None, None] (insert hole 4 mm (CNC Kitchen dimensions via Qidi guide (URL not recorded) [secondary relay]), clearance hole 3.4 mm)
+PASS lid.stl~box.stl screw/PLA gap=None tight=None loose=None limits=[None, None] (insert hole 4 mm (CNC Kitchen dimensions via Qidi guide (URL not recorded) [secondary relay]), clearance hole 3.4 mm)
+PASS lid.stl~box.stl screw/PLA gap=None tight=None loose=None limits=[None, None] (insert hole 4 mm (CNC Kitchen dimensions via Qidi guide (URL not recorded) [secondary relay]), clearance hole 3.4 mm)
+NOTE hole sizes are published, not measured on your printer: print examples/fastener-strip
+NOTE screw lid.stl~box.stl pull-out not checked: no load given
+PASS: 4/4 checks passed, 0/0 hold rows failed, 0/2 entry rows failed, 0/0 chains failed, 0/0 sweep rows failed
+exit 0

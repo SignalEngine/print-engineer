@@ -1,5 +1,45 @@
 # Changelog
 
+## 0.4.0 (2026-12-17)
+
+- User fit file (`~/.config/print-engineer/fits.json`, or `PRINT_ENGINEER_FITS`): fit rows are data (`print_engineer/references/fit-rows.json` is the shipped table), your rows replace the shipped row with the same kind, material and size, and a new kind is a row, not a code edit. A wrong file stops `check`, `printable`, `guide`, `probe`, `finish`, `export`, `look` and `view` with exit 2 and one line naming the row.
+- Every judged mate uses one printer error: the row's own `error_basis_mm`, else the printer-error row (0.1 mm; your own printer-error row replaces it). `calibrate record` computes `error_basis_mm` for each row it writes from your measured hole pairs, read at that coupon's pin size. `check` ends with `NOTE fits: published (unmeasured) rows used: ...` when it used a published row.
+- `print-engineer calibrate plate DIR [--material PLA]` writes a calibration plate (frame, slider, peg and pivots folders, `plate.stl` within 236 x 236 mm, a `results.json` to fill in); `print-engineer calibrate record DIR/results.json` writes your rows, hole pairs and slicer advice (shrink, elephant foot, hole compensation; advice only) and keeps the old file as `fits.json.previous`. It never reads `check.json`.
+- Known limits: measured hole sizes set the error of the rows a calibration plate writes; shipped and hand-written rows keep the printer-error value; `hold` uses one printer error per run; the F29 facet check on `export` is not part of this build; `MOVING_FITS` comes from the shipped rows only; a new print-joined kind needs an entry in `jobs.LINKS`; one user file is one printer setup (point `PRINT_ENGINEER_FITS` at another file for another printer); the teardrop ladder, the print-in-place ring coupon and the snap and transition coupons are not on the plate yet.
+
+- `print.json` `"walls": N` (1 to 20) per part: `export` writes it as Orca `wall_loops` and checks it in the project; `slice_gate --walls N`; `slice-sweep` slices the part at its walls (it does not vary them) and names them on the `sweep.md` USE THIS line; `printable` and `orient` slice at the part's walls and infill too. Parts that print as one job need the same walls (absent and 2 are different values): `... need the same up, infill and walls`.
+- `design.pocket(body, solid, kind=, material=, down=, keep=)`: cuts a pocket that `solid` slides into along `down`, grown by the fit table's gap on every side (the opening side too) and swept until the whole solid has left the body, so a foot wider than the opening is cut through. `design.pocket_cutter(solid, gap, down, length)` builds that cutter (one Minkowski sum with a box).
+- Report files (`probe`, `check`, `view.glb`, `printable`, `slice-sweep`, `orient --write`, `guide`) are written to a temp file and swapped in: a symlink or hard link at the output path is replaced, and its target is not touched. A `guide/` folder that is a symlink is refused (exit 2).
+- An omitted `infill` is the process preset's own value everywhere (`printable`, `orient`, `slice-sweep`, `export`); nothing stands in 15 %. `sweep.md` shows it as `infill preset`. Joined parts where one sets an infill and the other omits it are a job problem, in either order.
+- `walls` and `infill` must be whole numbers in range everywhere: `3.0`, `"3"` and `null` give the same one-line input error in `export`, `jobs`, `slice-sweep` and `printable`.
+- `check` FAILs a part that `mates.json` or `print.json` names but no `assembly.json` step adds: `FAIL assembly lid.stl is in mates.json and print.json but in no assembly.json step`.
+- `references/drawing.md`: design tactics (a linkage as points first, a brace against a gap opening, more walls only on load parts), with a runnable 4-bar snippet.
+- `print-engineer requirements DIR`: judges `requirements.json` (exit 2 when it is missing or a number is left out) and lists the materials as `CHOOSE` lines. A design that can injure someone, or involves fire, a road vehicle, pressure, mains power, a child or food, is refused.
+- `requirements.json`: what breaks if the part fails, the materials, the hottest temperature, the motion and the loads, each with its source. `references/materials.md` describes it.
+- `print_engineer/references/materials.json`: strength along and across the layers and the heat limit of 7 materials, each with its source.
+- `check` prints `req` lines for a folder with a `requirements.json` (heat, the allowed stress of each load, always the across-layer value, mate materials) and a `req` FAIL fails the check; `check.json` gains `"requirements"`. Without the file the printed output and the verdict do not change.
+
+Known limit: snap rows in `check` still use `strength.py`'s own numbers and a safety factor of 2 (step 4 replaces them).
+
+Known limit: the slicer filament still comes from `--printer`.
+
+Known limit: `export` and `check` do not refuse a design whose `requirements.json` is missing; the skill asks the risk question first, before any drawing.
+
+Known limit: a `requirements.json` load row always uses the across-layer strength, because `slice-sweep`/`export` may turn the part and `print.json` has no fixed-orientation key. A `layers` value declared on a snap or flex mate is not checked against the exported orientation.
+
+- Screw joins: a `screw` mate in `mates.json`, one per screw. `check` probes the clearance hole in the head part and the insert hole, pilot hole or nut pocket in the thread part at CAD size, and a passing screw holds its parts in the hold and sweep checks. With `load_n` it compares the load with a quarter of a pull-test result, or says `test piece required`. `guide` lists the screwdriver, iron, screws, inserts and nuts.
+- `parts.screw_boss` (melt-in insert, or a screw straight into plastic) and `parts.nut_trap` draw the holes and write the mate. Sizes come from `references/screw-rows.json`, each with its source.
+- `examples/fastener-strip`: a numbered M3 test plate. `examples/screwed-lid`: a box with four screws.
+- The insert/screw NOTE now fires only for a pair with no `screw` mate: `insert/screw joins with no screw mate: not checked (use parts.screw_boss or nut_trap)`.
+
+Known limits of screw joins: the pull-out data is one M3 PLA anecdote (two pulls per method); insert rows are CNC Kitchen products only; nut pockets and self-tap holes need the user's own strip result; the screw is not a solid, so it is not swept or pushed itself; one screw counts as fully holding, with no check that a single screw stops the part turning about it. `nut_trap` always draws the pocket of a flat-lying screw with a corner up; there is no flat-up option.
+Known limit: nut pocket width is checked against the clearance hole (more than 0.5 mm wider) and probed as a hex, not against a sourced nut width (no row holds one). A self-tap hole must be 0.5 to 0.95 x the screw size (unsourced bounds).
+Known limit: a nut pocket must open along the screw; a side-entry nut slot reads as closed. A screw hole is read in 12 sectors that must each be 90% plastic, so a bore up to about 0.11 mm over its declared size can pass; an insert hole may be at most the insert's outside size less 0.2 mm, and a self-tap hole plus 0.1 mm must stay 0.02 mm under the screw size. A flat screw's teardrop point and flanks (the four sectors within 60 degrees of world up) are not read, so a thin wall there is not caught. The way in for a screw head is probed at the ISO 4762 socket-head size; a bigger head (button, pan) needs a wider path than the check asks for. The way in for a nut must be as wide as its declared pocket.
+
+Known limit (review-gate round 4, 2026-12-17): report writing is safe against links already in the folder, but not against someone swapping a folder link or the temporary file while a command runs (probe/check/printable/sweep/orient/view/guide), and export re-reads mates.json after building meshes, so editing it mid-export gives an export error. All need a concurrent writer in the user's own design folder.
+
+Known limit: shaped pockets work for parts the design contains; a bought part is still judged as its box.
+
 ## 0.3.0 (2026-12-16)
 
 - `printable`: a part that needs supports now says where (`SUPPORT` lines, `"support_spots"` in `printable.json`, design frame).

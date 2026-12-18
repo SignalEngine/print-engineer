@@ -5,6 +5,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 os.environ["PYTHONPATH"] = ROOT + os.pathsep * bool(os.environ.get("PYTHONPATH")) + os.environ.get("PYTHONPATH", "")
+os.environ["PRINT_ENGINEER_FITS"] = os.path.join(ROOT, ".no-such-fit-file.json")      # tests never read a real user file
 os.environ.setdefault("ENG_VIEW", "0")      # no viewer server from a test
 
 # printed only when the named test that proves the gate passed: a skip must never look like a pass

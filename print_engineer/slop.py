@@ -30,10 +30,14 @@ def load(path):
 
 
 def shrink(solid, error):
+    if not error:      # a sphere of radius 0 is not a solid
+        return solid
     return solid.minkowski_difference(mf.Manifold.sphere(error, 16))
 
 
 def grow(solid, error):
+    if not error:
+        return solid
     return solid.minkowski_sum(mf.Manifold.sphere(error, 16))
 
 
@@ -81,7 +85,9 @@ def half_plays(a, b, passes=3, axes=None):
     return out
 
 
-def check_mate(a, b, kind, material):
+def check_mate(a, b, kind, material, error=None):
+    """error: the per-side printer error to judge with. None = the row's own error_basis_mm, else the printer-error
+    value; calibrate passes its own, because the row does not exist yet when the plate is measured."""
     overlap = (a ^ b).volume() > OVERLAP_MM3
     measured = 0.0 if overlap else a.min_gap(b, SEARCH_MM)
     # print-in-place links/rings move by design (proven files: play 1-1.7 mm): there the risk is fusing, judged by the gap
@@ -89,18 +95,24 @@ def check_mate(a, b, kind, material):
     plays = [] if overlap or kind == "print-in-place" else half_plays(a, b, axes=where)
     # parts captured on an axis are judged by their play; a one-sided gap (no axis blocked both ways) by the gap
     tight_base, loose_base = (min(plays), max(plays)) if plays else (measured, measured)
-    error = fits.printer_error()
+    try:
+        found = fits.row(kind, material)
+    except KeyError as e:
+        found, missing = None, e
+    if error is None:
+        error = fits.error_basis(found) if found is not None else None
+        error = fits.printer_error() if error is None else error
     # 3 decimals: float32 meshes put noise below a micron on values that sit exactly on a limit
     r = dict(kind=kind, material=material, gap=round(measured, 3), play=[round(p, 3) for p in plays],
              tight=round(tight_base - error, 3), loose=round(loose_base + error, 3),
              limit_min=None, limit_max=None, status="FAIL")
-    try:
-        row = fits.row(kind, material)
-    except KeyError as e:
-        return dict(r, source=e.args[0])
-    if kind not in fits.TIGHT_MIN:
+    if found is None:
+        return dict(r, source=missing.args[0])
+    row = found
+    low = row.tight_min if row.tight_min is not None else fits.TIGHT_MIN.get(kind)
+    if low is None:
         return dict(r, source=f"{kind!r} is not a mate kind")
-    low, high = fits.TIGHT_MIN[kind], row.loose_limit
+    high = row.loose_limit
     ok = r["tight"] >= low and r["loose"] <= high
     r = dict(r, limit_min=low, limit_max=high, status="PASS" if ok else "FAIL", source=row.source)
     if plays and r["loose"] > high:      # the axis with the most play, the first on a tie

@@ -4,8 +4,9 @@
 in the same assembly frame. A bought part is named "bought:<name>"
 and is posed by its assembly.json item. <folder>/assembly.json drives the hold check (hold.py); it may be absent only when every
 mate is print-in-place. A design of one printed part has "mates.json": [] and one step; it gets a NOTE. Its "chains" are the stack-up check. A "snap" mate carries strength.py's row keys instead of a
-fit: it is judged on bending, not on clearance.
-Sweep (sweep.py): every "motion" part, with everything glued or snapped to it, is slid through its travel at CAD size. Any overlap
+fit: it is judged on bending, not on clearance. A "screw" mate carries its screw (screws.check_mate): both holes are
+probed at CAD size against references/screw-rows.json or the user's strip result, then the pull-out load if one is given.
+Sweep (sweep.py): every "motion" part, with everything glued, snapped or screwed to it, is slid through its travel at CAD size. Any overlap
 FAILs ("jams") unless it lies inside an assembly.json "flex" box; there the bend is judged against the strain limit.
 A motion entry may carry "sign": -1 (move the other way), "coupled": [parts] (gear or pinion partners, never part of the
 fixed body): those are not swept against, and each prints a NOTE row, and "removable": true (hold checks that it can
@@ -23,7 +24,7 @@ import urllib.parse
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-from print_engineer import around, bought, fits, hold, slop, sweep  # noqa: E402
+from print_engineer import around, bought, fits, hold, jobs, report, requirements, screws, slop, sweep  # noqa: E402
 
 SNAP_CONTACT_MM = 0.01   # snap parts are modelled touching (0 mm); this only absorbs mesh noise
 KEYS = ("name", "a", "b", "kind", "material", "gap", "tight", "loose", "limit_min", "limit_max", "status", "source")
@@ -95,6 +96,10 @@ def _mates(folder):
                     ok, text = False, f"snap parts do not touch: gap {gap:.3f} mm > {SNAP_CONTACT_MM} (model them touching)"
                 result = {**dict.fromkeys(KEYS), "kind": kind, "material": material,
                           "status": "PASS" if ok else "FAIL", "source": text}
+            elif kind == "screw":
+                ok, text, said = screws.check_mate(mesh(a), mesh(b), m)
+                result = {**dict.fromkeys(KEYS), "kind": kind, "material": material,
+                          "status": "PASS" if ok else "FAIL", "source": text, "notes": said}
             else:
                 result = slop.check_mate(mesh(a), mesh(b), kind, material)
         except Exception as e:  # fail closed: any unreadable entry or mesh is a FAIL line, never a skip
@@ -118,7 +123,7 @@ def _hold(folder, checks):
 
 JOINS = ("clip", "insert", "glue", "screw")
 UNPROVEN = ("insert", "screw")
-NOTE_UNPROVEN = "insert/screw joints: no proven size yet, not checked"
+NOTE_UNPROVEN = "insert/screw joins with no screw mate: not checked (use parts.screw_boss or nut_trap)"
 NOTE_NO_STYLE = "no join style saved: the skill asks once"
 NOTE_ONE_PART = "one part, no joints: there is no fit to check"
 
@@ -139,6 +144,10 @@ def input_error(folder):
     if not os.path.isdir(folder):
         return f"{folder}: not a folder"
     try:
+        fits.read_user(fits.user_path())     # a wrong user fit file is an input error, before any check work
+    except fits.FitFileError as e:
+        return str(e)
+    try:
         mates = _read_json(folder, "mates.json")
         if mates is None:
             return "mates.json: missing"
@@ -149,6 +158,9 @@ def input_error(folder):
                     and all(isinstance(m, dict) and m.get("kind") == "print-in-place" for m in mates))
         if _read_json(folder, "assembly.json") is None and not in_place:
             return "assembly.json: missing"
+        problem = jobs.name_problem(folder)
+        if problem:
+            return problem
         for m in mates if isinstance(mates, list) else []:
             if isinstance(m, dict) and "join" in m and m["join"] not in JOINS:
                 return f'mates.json: "join" must be one of {", ".join(JOINS)}'
@@ -174,22 +186,63 @@ def notes(folder):
     out = [] if style is not None else [NOTE_NO_STYLE]
     default = style.get("join") if isinstance(style, dict) else None
     rows = [m for m in mates if isinstance(m, dict)] if isinstance(mates, list) else []
+    rows = [m for m in rows if isinstance(m.get("a"), str) and isinstance(m.get("b"), str)]   # a malformed mate gets its FAIL line from the mate loop
+    screwed = {frozenset((m["a"], m["b"])) for m in rows if m.get("kind") == "screw"}
     # a moving fit is no joint, so the default style does not put an insert in it; a join named on the mate still counts
-    if any(m.get("join", default) in UNPROVEN and ("join" in m or m.get("kind") not in fits.MOVING_FITS) for m in rows):
+    if any(m.get("join", default) in UNPROVEN and ("join" in m or m.get("kind") not in fits.MOVING_FITS)
+           and frozenset((m["a"], m["b"])) not in screwed for m in rows):
         out.append(NOTE_UNPROVEN)
     return out + around.notes(folder)
 
 
+def unmeasured(checks):
+    """One NOTE: the judged mates whose fit row is only published, never measured on a printer. Sorted, deduped."""
+    names = set()
+    for c in checks:
+        if c.get("limit_max") is None:
+            continue
+        try:
+            if fits.row(c["kind"], c["material"]).rank == "published":
+                names.add(f"{c['kind']}/{c['material']}")
+        except KeyError:
+            pass
+    return [f"fits: published (unmeasured) rows used: {', '.join(sorted(names))}; "
+            "print the calibration plate (print-engineer calibrate plate DIR)"] if names else []
+
+
+def unplaced(folder):
+    """One FAIL line per part that mates.json or print.json names but no assembly.json step adds. No assembly.json
+    (print-in-place) = nothing to place. A file it cannot read is left to the rows that already report it."""
+    try:
+        assembly, mates, printed = (_read_json(folder, n) for n in ("assembly.json", "mates.json", "print.json"))
+    except ValueError:
+        return []
+    steps = assembly.get("steps") if isinstance(assembly, dict) else None
+    if not (isinstance(steps, list) and all(isinstance(s, dict) and isinstance(s.get("add"), list) for s in steps)):
+        return []                                                           # the shapes hold._read checks
+    adds = [p.get("part") if isinstance(p, dict) else p for s in steps for p in s["add"]]    # bought: {"part": ...}
+    parts = printed.get("parts") if isinstance(printed, dict) else None
+    if not all(isinstance(p, str) for p in adds):
+        return []
+    named = {"mates.json": {m[k] for m in mates if isinstance(m, dict) for k in ("a", "b") if isinstance(m.get(k), str)} if isinstance(mates, list) else set(),
+             "print.json": set(parts) if isinstance(parts, dict) else set()}
+    return [f"{p} is in {' and '.join(f for f in named if p in named[f])} but in no assembly.json step"
+            for p in sorted(set().union(*named.values()) - set(adds))]
+
+
 def run(folder):
     checks = _mates(folder)
+    missing = unplaced(folder)
     rows = _hold(folder, checks)
     chains = hold.chains(folder)
     swept = sweep.run(folder, checks)
     entry = hold.ways_in(folder, checks)
-    status = "PASS" if (all(c["status"] == "PASS" for c in checks + chains)
-                        and all(r["status"] != "FAIL" for r in rows + swept + entry)) else "FAIL"     # NOTE: coupled, removable
+    req = requirements.rows(folder)
+    status = "PASS" if (not missing and all(c["status"] == "PASS" for c in checks + chains)
+                        and all(r["status"] != "FAIL" for r in rows + swept + entry + req)) else "FAIL"     # NOTE: coupled, removable
     return {"status": status, "checks": [{k: c[k] for k in KEYS + ("loose_axis", "uneven_play") if k in c} for c in checks], "hold": rows, "entry": entry,
-            "chains": chains, "sweep": swept, "notes": notes(folder) + ([] if checks else [NOTE_ONE_PART])}
+            "chains": chains, "sweep": swept, "unplaced": missing, "requirements": req, "notes": notes(folder) + unmeasured(checks) + ([] if checks else [NOTE_ONE_PART])
+            + list(dict.fromkeys(n for c in checks for n in c.get("notes", ())))}
 
 
 def _view(folder, checks):
@@ -235,6 +288,10 @@ def main(folder, view=False):
     for r in result["sweep"]:
         print(f"{r['status']} sweep {r['part']} worst_at={r['at_mm']} depth={r['depth_mm']} strain={r['strain_pct']}% "
               f"limit={r['limit_pct']}% {r['why']}".rstrip())
+    for line in result["unplaced"]:
+        print(f"FAIL assembly {line}")
+    for r in result["requirements"]:
+        print(f"{r['status']} req {r['text']}")
     for note in result["notes"]:
         print(f"NOTE {note}")
     for path in sorted(glob.glob(os.path.join(folder, "*.py"))):     # lint: warnings only in step 1
@@ -243,8 +300,7 @@ def main(folder, view=False):
                 print(f"WARN lint {os.path.basename(path)}:{line} {name} = {value} (take it from fits.gap)")
         except (SyntaxError, UnicodeDecodeError) as e:
             print(f"WARN lint {os.path.basename(path)}: not parsed ({type(e).__name__})")
-    with open(os.path.join(folder, "check.json"), "w", encoding="utf-8") as f:
-        json.dump(result, f, indent=1)
+    report.write_text(os.path.join(folder, "check.json"), json.dumps(result, indent=1))
     print(f"{result['status']}: {sum(c['status'] == 'PASS' for c in result['checks'])}/{len(result['checks'])} checks passed, "
           f"{sum(r['status'] == 'FAIL' for r in result['hold'])}/{len(result['hold'])} hold rows failed, "
           f"{sum(r['status'] == 'FAIL' for r in result['entry'])}/{len(result['entry'])} entry rows failed, "

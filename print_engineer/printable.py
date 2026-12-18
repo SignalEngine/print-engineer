@@ -28,7 +28,7 @@ sys.path.insert(0, os.path.dirname(HERE))
 import numpy as np  # noqa: E402
 import trimesh  # noqa: E402
 
-from print_engineer import bridges, jobs, support_spots  # noqa: E402
+from print_engineer import bridges, jobs, report, support_spots  # noqa: E402
 
 SLICE_GATE = os.path.join(HERE, "slice_gate.py")
 VERIFY = os.path.join(HERE, "verify_model.py")
@@ -106,10 +106,11 @@ def check_part(path, entry, listed, profile=()):
                 if bed < BED_MIN_MM2:
                     why.append(f"bed contact {bed} mm2 < {BED_MIN_MM2} ({BED_SOURCE})")
             faults = len(why)
-            blocks = _slice(deadline, stl, why, *profile)
+            flags = jobs.slice_flags(entry)      # the part's own walls and infill, as slice-sweep and export use them
+            blocks = _slice(deadline, stl, why, *flags, *profile)
             judge = len(why) == faults and blocks > 0 and listed is None    # tree supports: is it only bridges?
             if judge:
-                free = _slice(deadline, stl, why, "--bridges-free", *profile, spots=spots)
+                free = _slice(deadline, stl, why, "--bridges-free", *flags, *profile, spots=spots)
                 judge = len(why) == faults
             if judge and free != 0:     # no spans: a badly turned large part needs about 12 GB to measure them
                 why.append(f"needs supports ({blocks} tree / {free} bridges-free blocks)")
@@ -259,8 +260,7 @@ def main(folder, printer=None):
               f"counted={w['counted']} no_hit={w['no_hit']} {w['why']}".rstrip())
     for line in result.get("notes", []):
         print(f"NOTE {line}")
-    with open(os.path.join(folder, "printable.json"), "w", encoding="utf-8") as f:
-        json.dump(result, f, indent=1)
+    report.write_text(os.path.join(folder, "printable.json"), json.dumps(result, indent=1))
     print(f"{result['status']}: {sum(r['status'] == 'PASS' for r in result['parts'].values())}/{len(result['parts'])} "
           "parts printable")
     return 0 if result["status"] == "PASS" else 1
