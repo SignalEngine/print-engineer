@@ -35,6 +35,9 @@ def main():
 
     m = load_any(a.path)
     m.merge_vertices()
+    if not m.is_watertight:      # zero-area triangles from a CAD export, as slop.clean
+        m.update_faces(m.nondegenerate_faces())
+        m.remove_unreferenced_vertices()
     fails, warns = [], []
 
     # --- HARD CHECKS ---

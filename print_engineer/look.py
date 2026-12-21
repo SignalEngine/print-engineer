@@ -55,13 +55,26 @@ def run(folder):
 
 
 def main(folder, target=None):
-    if target is not None:      # a failed run must not leave an earlier run's scores looking current
+    if target is not None:
+        from print_engineer import target as target_look
+
+        report = os.path.join(folder, "look-target")
         try:
-            owned.check(os.path.join(folder, "look-target"), "look", "look-target")
+            owned.check(report, "look", "look-target")
         except owned.NotOwned as e:
             print(f"look target: {e}", file=sys.stderr)
             return 2
-        shutil.rmtree(os.path.join(folder, "look-target"), ignore_errors=True)
+        try:
+            if os.path.lexists(report):
+                shutil.rmtree(report)
+        except OSError as e:
+            print(f"look target: cannot remove the old look-target/ ({type(e).__name__})", file=sys.stderr)
+            return 2
+        spec, spec_error = None, None
+        try:
+            spec = target_look.read_spec(target)
+        except Exception as e:
+            spec_error = e
     for program, found in (("f3d", shutil.which("f3d")), ("ffmpeg", shutil.which("ffmpeg"))):
         if not found:
             print(f"{program} not found: look needs f3d and ffmpeg", file=sys.stderr)
@@ -72,9 +85,10 @@ def main(folder, target=None):
         return 2
     state = None
     if target is not None:
-        from print_engineer import target as target_look
         try:
-            state = target_look.prepare(folder, target)
+            if spec_error is not None:
+                raise spec_error
+            state = target_look.prepare(folder, target, spec)
         except target_look.TargetError as e:
             print(f"look target: {e}", file=sys.stderr)
             return 2

@@ -1,4 +1,9 @@
-Written for print-engineer 0.5.0. Use before printing a 3D-printed assembly, or when printed parts rattle, jam, fall apart or need supports: checks fit at printed size, what holds each part, motion, and real slicer supports.
+---
+name: print-engineer
+description: Check fit, motion, retention, supports, and appearance before printing 3D assemblies. Use before printing an assembly; when printed parts rattle, jam, fall apart or need supports; when restyling an existing part's cover.
+---
+
+Written for print-engineer 0.6.0. Use before printing a 3D-printed assembly, or when printed parts rattle, jam, fall apart or need supports: checks fit at printed size, what holds each part, motion, and real slicer supports.
 
 # print-engineer
 
@@ -102,6 +107,15 @@ prints one `LOOK TARGET <view>:` line per view and a total. Registration is by b
 line and the overlays before you trust a score.
 
 `style <folder>` restyles parts' outer skins from `<folder>/style.json` and checks that every fit feature (each op STL) stayed within 0.05 mm; it writes `<folder>/styled/` and exits 1 when a check fails.
+
+## Existing-part cover designs
+
+1. Confirm the complete CAD assembly. Write `<assembly>/interfaces.json` for every part a candidate restyles: `{"part.stl": {"Mounting socket": {"void": [[0, 0, 2.5]], "solid": [[-3, 0, 2.5]], "margin_mm": 0.2}}}`. Use `{}` for a part with no openings to protect. The baseline must pass its own interfaces.
+2. Run `print-engineer look <assembly> --target <target>`. Open the target and overlays as images. Cite the view, region and measured score for each proposed correction. For photos, trust colours only in the supplied view. Label every printed part, trim included, in `target.json` `parts`.
+3. Stage a candidate: copy the baseline folder to a sibling folder and change only the skins, ops and trim. Add a `style.json`. Copy every baseline part unchanged, styled or not. Keep every baseline `mates.json` row, `print.json` entry and `assembly.json` item (pose, stock, motion, glue). Leave the `motion` and `flex` rows exactly as they are: new trim cannot move or flex, so glue it to a part. Round an edge, add a crown or make separate trim, one move per round.
+4. Run `print-engineer cover <assembly> --target <target> --candidate <folder>` (one to three). Every candidate is scored; a candidate that changes a baseline part, entry or mate is a `source` failure. The best score that beats the baseline by 0.0001 wins. Results land in `<assembly>/cover-result/` (`report.json`, `winner/`). Exit 0 means the run finished; exit 2 means an input problem, or a candidate stage errored (the report is still published). Copy `winner/` out of `cover-result/` before you export it. Export only a winner that passed every gate.
+
+Read the images as part of this workflow. The CLI requires no remote model or credentials. Keep private geometry out of public examples.
 
 ## Step 3: bounded geometry repair
 

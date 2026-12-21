@@ -37,6 +37,11 @@ def _parser():
     look = command("look", "write look.png: the assembly and each part from several sides, to open and read")
     look.add_argument("--target", help="a folder with target.json: also score the parts against a target look")
     command("style", "restyle parts' skins from style.json and prove every fit is still where it was; writes DIR/styled")
+    cover = command("cover", "compare one to three prepared covers against a target", "assembly")
+    cover.add_argument("--target", required=True, help="folder with target.json")
+    cover.add_argument("--candidate", required=True, action="append", help="complete assembly with style.json (repeatable)")
+    cover.add_argument("--printer", help='a project .3mf, or a printer name such as "Prusa MK4"')
+    cover.add_argument("--orca", help="path to the OrcaSlicer program")
     command("view", "write view.glb and print a viewer link")
     command("doctor", "which tools are installed", None)
     add = command("bought", "manage measured bought parts", None).add_subparsers(dest="bought_command", required=True)
@@ -88,7 +93,7 @@ def main(argv=None):
 
 
 def _run(a):
-    if a.command in ("printable", "guide", "probe", "finish", "export", "look", "view"):
+    if a.command in ("printable", "guide", "probe", "finish", "export", "view") or a.command == "look" and not a.target:
         from print_engineer import fits
         fits.read_user(fits.user_path())      # a wrong user fit file stops here, before any work
     if a.command in ("printable", "orient", "slice-sweep", "export", "finish") and a.orca:
@@ -142,6 +147,9 @@ def _run(a):
     if a.command == "style":
         from print_engineer import style
         return style.main(a.folder)
+    if a.command == "cover":
+        from print_engineer import cover
+        return cover.main(a.assembly, a.target, a.candidate, a.printer, a.orca)
     if a.command == "guide":
         from print_engineer import guide
         return guide.main(a.folder)

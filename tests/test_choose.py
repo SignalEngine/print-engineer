@@ -385,8 +385,7 @@ def test_pin_text_names_the_measured_pin():
 
 def test_changelog_counts_equal_the_data():
     text = (Path(__file__).parent.parent / "CHANGELOG.md").read_text(encoding="utf-8")
-    unreleased = text.split("\n## ")[1]
-    m = re.search(r"(\d+) rows \((\d+) with a link, (\d+) cites a named igus data sheet\), (\d+) problem groups, (\d+) no-source", unreleased)
+    m = re.search(r"(\d+) rows \((\d+) with a link, (\d+) cites a named igus data sheet\), (\d+) problem groups, (\d+) no-source", text)      # the newest entry that states them
     assert m
     rows = mechanisms.ROWS
     assert [int(x) for x in m.groups()] == [len(rows), sum("http" in r["source"] for r in rows),

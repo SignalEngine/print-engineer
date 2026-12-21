@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "print-engineer"
-version = "0.5.0"
+version = "0.6.0"
 description = "Checks that a 3D-printed assembly fits, holds, moves and prints, before you print it."
 readme = "README.md"
 requires-python = ">=3.12"

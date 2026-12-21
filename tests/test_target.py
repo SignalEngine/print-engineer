@@ -8,8 +8,9 @@ import numpy as np
 import pytest
 import trimesh
 from build123d import Align, Box, Cylinder, Pos, Rot, fillet
+from PIL import Image
 
-from print_engineer import check, target
+from print_engineer import check, look, owned, target
 from print_engineer.cli import main
 
 PALETTE = {"white": [240, 240, 240], "teal": [26, 158, 158], "black": [32, 32, 32]}
@@ -202,9 +203,146 @@ def test_non_finite_rotate(lab, tmp_path, capsys):
 
 def test_bad_json_and_missing_folder(lab, tmp_path, capsys):
     _bad(lab, tmp_path, capsys, lambda t, s: (t / "target.json").write_text("{nope"), "not valid JSON")
+    _bad(lab, tmp_path, capsys, lambda t, s: (t / "target.json").write_text("[]"), "must be an object")
     _bad(lab, tmp_path, capsys, lambda t, s: (t / "target.json").write_text('{"mesh": 3}'), '"mesh"')
     assert main(["look", str(lab["folders"]["right"]), "--target", str(tmp_path / "nowhere")]) == 2
     assert "not a folder" in capsys.readouterr().err
+
+
+@pytest.fixture
+def projection_case(tmp_path):
+    folder = _folder(tmp_path / "assembly", {
+        "body.stl": Pos(-5, 0, 0) * Box(10, 10, 20, align=MIN_Z),
+        "trim.stl": Pos(5, 0, 0) * Box(10, 10, 20, align=MIN_Z),
+    })
+    source = tmp_path / "target"
+    source.mkdir()
+    trimesh.creation.box((20, 10, 20)).export(source / "target.glb")
+    spec = {"mesh": "target.glb", "palette": {n: PALETTE[n] for n in ("teal", "black")},
+            "parts": {"body.stl": "teal", "trim.stl": "black"}, "projections": {"front": "front.png"}}
+    rgba = np.zeros((12, 12, 4), dtype=np.uint8)
+    rgba[2:10, 2:6] = PALETTE["teal"] + [255]
+    rgba[2:10, 6:10] = PALETTE["black"] + [255]
+    Image.fromarray(rgba).save(source / "front.png")
+    (source / "target.json").write_text(json.dumps(spec))
+    return folder, source, spec
+
+
+def test_projection_scores_registered_colours_and_masks_alpha(projection_case, capsys):
+    folder, source, spec = projection_case
+    report = folder / "look-target"
+    args = ["look", str(folder), "--target", str(source)]
+    with Image.open(source / "front.png") as image:
+        rgba = np.array(image)
+    rgba[2:10, 5:7, 3] = 127
+    rgba[2:10, 2, 3] = 128
+    Image.fromarray(rgba).save(source / "front.png")
+    assert main(args) == 0
+    assert "LOOK TARGET back: silhouette 1.0000 colour n/a" in capsys.readouterr().out
+    right = json.loads((report / "scores.json").read_text())
+
+    rgba[2:10, 5:7, :3] = [255, 0, 0]
+    Image.fromarray(rgba).save(source / "front.png")
+    assert main(args) == 0
+    assert json.loads((report / "scores.json").read_text()) == right
+
+    spec["parts"] = {"body.stl": "black", "trim.stl": "teal"}
+    (source / "target.json").write_text(json.dumps(spec))
+    assert main(args) == 0
+    swapped = json.loads((report / "scores.json").read_text())
+    front, wrong = right["views"]["front"], swapped["views"]["front"]
+    assert front["colour"] == 1 and wrong["colour"] == 0
+    assert front["score"] > wrong["score"] and right["total"] > swapped["total"]
+    assert front["silhouette"] == wrong["silhouette"] == 1 and front["edge_mm"] == wrong["edge_mm"]
+    assert front["colour_source"] == "projection" and front["colour_coverage"] == 0.75
+    assert front["colour_pixels"]["black"] == front["colour_pixels"]["teal"] > 0
+    back = swapped["views"]["back"]
+    assert back["colour"] is None and back["colour_source"] == "unmeasured"
+    assert back["colour_coverage"] == 0 and back["colour_pixels"] == {"black": 0, "teal": 0}
+    assert back["score"] == round(
+        (target.W_SIL * back["silhouette"] + target.W_EDGE * max(0, 1 - back["edge_mm"] / target.EDGE_MM_FULL))
+        / (target.W_SIL + target.W_EDGE), 4)
+    with Image.open(report / "front.png") as image:
+        mismatch = (np.asarray(image) == target.OVERLAY["differ"]).all(axis=2)
+    assert mismatch.any() and not mismatch[:, mismatch.shape[1] // 2].any()
+    with Image.open(report / "back.png") as image:
+        assert not (np.asarray(image) == target.OVERLAY["differ"]).all(axis=2).any()
+
+    del spec["projections"]
+    (source / "target.json").write_text(json.dumps(spec))
+    assert main(args) == 0
+    legacy = json.loads((report / "scores.json").read_text())
+    assert set(legacy["views"]["front"]) == {"silhouette", "colour", "edge_mm", "score"}
+    assert front["edge_mm"] == 0 < legacy["views"]["front"]["edge_mm"]      # without an image the target mesh's own labels count
+
+
+def test_projection_edges_use_the_projected_colours(projection_case):
+    folder, source, _ = projection_case
+    assert main(["look", str(folder), "--target", str(source)]) == 0
+    views = json.loads((folder / "look-target" / "scores.json").read_text())["views"]
+    assert views["front"]["edge_mm"] == 0 and views["front"]["score"] == 1     # the concept has the same colour boundary
+    assert views["back"]["edge_mm"] == 0                                       # no concept image: label changes are not judged
+
+
+@pytest.mark.parametrize(("mapping", "message"), [
+    ({}, "non-empty object"),
+    (None, "non-empty object"),
+    ({"invalid": "front.png"}, "unknown view"),
+    ({"front": "transparent.png"}, "has no pixels with alpha at least 128"),
+    ({"front": "rgb.png"}, "must be an RGBA PNG"),
+    ({"front": "wide.png"}, "exceeds 4096 pixels"),
+    ({"front": "../outside.png"}, "must stay inside"),
+    ({"front": "external-link.png"}, "must stay inside"),
+])
+def test_projection_validation_removes_old_report(projection_case, capsys, mapping, message):
+    folder, source, spec = projection_case
+    report = folder / "look-target"
+    report.mkdir()
+    scores = report / "scores.json"
+    scores.write_text("{}")
+    owned.write(str(report), "look")
+    shutil.copy(source / "front.png", source.parent / "outside.png")
+    (source / "external-link.png").symlink_to(source.parent / "outside.png")
+    Image.new("RGBA", (4, 4), (255, 0, 0, 127)).save(source / "transparent.png")
+    Image.new("RGB", (4, 4)).save(source / "rgb.png")
+    Image.new("RGBA", (4097, 1)).save(source / "wide.png")
+    spec["projections"] = mapping
+    (source / "target.json").write_text(json.dumps(spec))
+    assert main(["look", str(folder), "--target", str(source)]) == 2
+    assert message in capsys.readouterr().err
+    assert not report.exists()
+    assert not (folder / "look.png").exists()
+
+
+def test_projection_render_and_scoring_failures_remove_old_report(projection_case, monkeypatch, capsys):
+    folder, source, _ = projection_case
+    report = folder / "look-target"
+    args = ["look", str(folder), "--target", str(source)]
+    assert main(args) == 0
+    assert report.is_dir()
+
+    def fail_render(folder):
+        raise RuntimeError("render failed")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(look, "run", fail_render)
+        assert main(args) == 2
+    assert "render failed" in capsys.readouterr().err
+    assert not report.exists()
+    assert main(args) == 0
+
+    raster = target.raster
+
+    def raster_without_hits(*args):
+        view = raster(*args)
+        view["hit"].fill(False)
+        return view
+
+    monkeypatch.setattr(target, "raster", raster_without_hits)
+    assert main(args) == 2
+    assert "the target has no visible pixels" in capsys.readouterr().err
+    assert not report.exists()
+    assert not list(folder.glob(".look-target-*"))
 
 
 def test_axis_views_are_right_handed():
@@ -378,3 +516,13 @@ def test_jury_mesh_outside_the_target_folder_is_refused(tmp_path, mesh):
     (tmp_path / "target.json").write_text(json.dumps({"mesh": mesh, "palette": {"a": [0, 0, 0]}, "parts": {}}))
     with pytest.raises(target.TargetError, match="inside the target folder"):
         target._spec(str(tmp_path))
+
+
+def test_bad_fit_file_leaves_no_old_scores(projection_case, tmp_path, monkeypatch):
+    folder, source, _ = projection_case
+    args = ["look", str(folder), "--target", str(source)]
+    assert main(args) == 0 and (folder / "look-target").is_dir()
+    bad = tmp_path / "fits.json"
+    bad.write_text("{nope")
+    monkeypatch.setenv("PRINT_ENGINEER_FITS", str(bad))
+    assert main(args) == 2 and not (folder / "look-target").exists()

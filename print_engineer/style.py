@@ -17,15 +17,16 @@ import manifold3d
 import numpy as np
 import trimesh
 
-from print_engineer import check, owned
+from print_engineer import check, owned, slop
 
 SKIN_MM, TOL, ON_OP, SAMPLES, SEED = 1.0, 0.05, 0.02, 40_000, 1
 RECIPE_SAMPLES, RECIPE_VOL = 20_000, 0.001
 CAP_MM, CHUNK, PLAIN_CHUNK, BIG = 2.0, 500, 4000, 50_000
-KEYS = {"skin_before", "skin", "bed_z", "ops", "keep"}
+KEYS = {"skin_before", "skin", "bed_z", "ops", "keep", "interfaces"}
+INTERFACE_KEYS = {"void", "solid", "margin_mm"}
 GENERATED = {"check.json", "printable.json", "sweep.json", "sweep.md", "look.png", "view.glb", "probe.json", "probe.md"}
-TOP_SKIP = {"styled", "look-target", "guide", "style.json", "style-report.json", "print-projects", owned.MANIFEST} | GENERATED
-TOP_SKIP_START = (".styled-", ".look-target-", "print-projects-previous-", ".print-projects")
+TOP_SKIP = {"styled", "look-target", "guide", "style.json", "style-report.json", "print-projects", "cover-result", owned.MANIFEST} | GENERATED
+TOP_SKIP_START = (".styled-", ".look-target-", "print-projects-previous-", ".print-projects", ".cover-result-")
 REGEN = GENERATED | {"look-target", "guide", "print-projects"}
 REGEN_START = (".look-target-", "print-projects-previous-", ".print-projects")
 
@@ -99,9 +100,43 @@ def _mesh(path, rel):
         raise StyleError(f"{rel}: cannot be read ({type(e).__name__})") from None
     if not isinstance(m, trimesh.Trimesh) or not len(m.faces):
         raise StyleError(f"{rel}: has no faces")
-    if not m.is_watertight:
+    if not slop.clean(m).is_watertight:
         raise StyleError(f"{rel}: is not watertight")
     return m
+
+
+def check_interfaces(interfaces, where, allow_empty=False):
+    """Raises StyleError unless `interfaces` is {name: {void, solid, margin_mm}}. `where` starts every message."""
+    if not isinstance(interfaces, dict) or (not interfaces and not allow_empty):
+        raise StyleError(f"{where} interfaces must be a nonempty object")
+    for name, interface in interfaces.items():
+        if not name.strip() or not name.isprintable():
+            raise StyleError(f"{where} interface name {name!r} must be nonblank and printable")
+        label = f"{where} interface {name!r}"
+        if not isinstance(interface, dict):
+            raise StyleError(f"{label} must be an object")
+        for key in interface:
+            if key not in INTERFACE_KEYS:
+                raise StyleError(f"{label} has unknown key {key!r}")
+        for key in ("void", "solid", "margin_mm"):
+            if key not in interface:
+                raise StyleError(f"{label} needs {key!r}")
+        for group in ("void", "solid"):
+            points = interface[group]
+            if not (isinstance(points, list) and points and all(
+                isinstance(point, list) and len(point) == 3 and all(_num(v) for v in point)
+                for point in points
+            )):
+                raise StyleError(f"{label} {group!r} must be a nonempty list of finite [x, y, z] points")
+        margin = interface["margin_mm"]
+        if not _num(margin) or margin <= 0:
+            raise StyleError(f"{label} 'margin_mm' must be positive and finite")
+
+
+def plain_part(folder, part):
+    """True when `part` is a top-level file name inside `folder`."""
+    return bool(part) and os.path.basename(part) == part and ":" not in part and "\\" not in part and owned._within(
+        os.path.realpath(os.path.join(folder, part)), os.path.realpath(folder))
 
 
 def _read(folder):
@@ -124,8 +159,7 @@ def _read(folder):
         raise StyleError('style.json: must be {"parts": {part: {...}}} with at least one part')
     plans = []
     for part, ent in spec["parts"].items():
-        if (not part or os.path.basename(part) != part or ":" in part or "\\" in part
-                or not owned._within(os.path.realpath(os.path.join(folder, part)), os.path.realpath(folder))):
+        if not plain_part(folder, part):
             raise StyleError(f"style.json: part {part} must be a top-level file name")
         if part not in printed["parts"]:
             raise StyleError(f"style.json: part {part} is not in print.json parts")
@@ -156,7 +190,11 @@ def _read(folder):
             if not (isinstance(b, list) and len(b) == 6 and all(_num(v) for v in b)
                     and b[0] < b[1] and b[2] < b[3] and b[4] < b[5]):
                 raise StyleError(f"style.json: part {part} keep box must be [x0, x1, y0, y1, z0, z1] with x0<x1, y0<y1, z0<z1")
-        plans.append({"part": part, "bed_z": bed, "ops": ops, "keep": keep,
+        interfaces = {}
+        if "interfaces" in ent:
+            interfaces = ent["interfaces"]
+            check_interfaces(interfaces, f"style.json: part {part}")
+        plans.append({"part": part, "bed_z": bed, "ops": ops, "keep": keep, "interfaces": interfaces,
                       "orig": _mesh(os.path.join(folder, part), part),
                       "skin_before": _mesh(_inside(folder, ent["skin_before"], f"part {part} skin_before"), ent["skin_before"]),
                       "skin": _mesh(_inside(folder, ent["skin"], f"part {part} skin"), ent["skin"])})
@@ -203,10 +241,71 @@ def _recipe(plan):
     return r
 
 
+def _union(mesh):
+    """The mesh with the faces buried inside overlapping shells removed; the mesh itself when it has one solid shell, or
+    when manifold3d cannot read it."""
+    shells = mesh.split(only_watertight=False)
+    solid = [s for s in shells if s.volume > 0]
+    if len(solid) < 2:
+        return mesh
+    try:
+        bodies = [(s.volume, slop.manifold(s)) for s in solid]
+        for hole in (s for s in shells if s.volume < 0):      # a cavity belongs to the smallest solid around it
+            hole = slop.manifold(trimesh.Trimesh(hole.vertices, hole.faces[:, ::-1]))
+            owner = min((i for i, (_, b) in enumerate(bodies) if (hole - b).volume() <= slop.OVERLAP_MM3),
+                        key=lambda i: bodies[i][0])
+            bodies[owner] = (bodies[owner][0], bodies[owner][1] - hole)
+        whole = manifold3d.Manifold.batch_boolean([b for _, b in bodies], manifold3d.OpType.Add).to_mesh()
+        return trimesh.Trimesh(whole.vert_properties[:, :3], whole.tri_verts)
+    except ValueError:
+        return mesh
+
+
+def depth(mesh, points):
+    """mm from each point to the surface: positive in material, negative outside. An STL of overlapping closed shells counts
+    as their union. The side comes from the winding number (trimesh's signed_distance asks only the nearest triangle)."""
+    mesh = _union(mesh)
+    points = np.asarray(points, dtype=float)
+    out = np.empty(len(points))
+    for i, point in enumerate(points):
+        a, b, c = np.moveaxis(mesh.triangles - point, 1, 0)
+        la, lb, lc = (np.linalg.norm(v, axis=1) for v in (a, b, c))
+        over = np.einsum("ij,ij->i", a, np.cross(b, c))
+        under = (la * lb * lc + np.einsum("ij,ij->i", a, b) * lc + np.einsum("ij,ij->i", b, c) * la
+                 + np.einsum("ij,ij->i", c, a) * lb)
+        out[i] = 1 if np.arctan2(over, under).sum() / (2 * np.pi) > 0.5 else -1
+    return out * trimesh.proximity.closest_point(mesh, points)[1]
+
+
+def _interface_states(mesh, interfaces):
+    points = [point for interface in interfaces.values() for group in ("void", "solid") for point in interface[group]]
+    try:
+        distances = depth(mesh, points)
+    except Exception:
+        distances = np.full(len(points), np.nan)
+
+    states = {}
+    offset = 0
+    for name, interface in interfaces.items():
+        row = {}
+        for group, sign in (("void", -1), ("solid", 1)):
+            end = offset + len(interface[group])
+            clearances = sign * distances[offset:end]
+            row[f"min_{group}_clearance_mm"] = float(clearances.min()) if np.isfinite(clearances).all() else None
+            offset = end
+        row["pass"] = all(clearance is not None and clearance >= interface["margin_mm"] for clearance in row.values())
+        states[name] = row
+    return states
+
+
 def _judge(plan):
     """-> (styled mesh, report entry). The recipe check runs first; on a fail fits and keep are None."""
     rec = _recipe(plan)
     entry = {"recipe": rec, "fits": None, "keep": None, "pass": False}
+    interfaces = plan["interfaces"]
+    if interfaces:
+        originals = _interface_states(plan["orig"], interfaces)
+        entry["interfaces"] = {name: {"original": row, "styled": None} for name, row in originals.items()}
     _, skin0 = _rebuild(plan["part"], plan["skin_before"], plan["bed_z"], [])
     styled, _ = _rebuild(plan["part"], plan["skin"], plan["bed_z"], plan["ops"])
     if not rec["pass"]:
@@ -241,6 +340,12 @@ def _judge(plan):
     entry["pass"] = bool(all(f["n"] > 0 and f["max"] <= TOL for f in fits.values())
                          and all(k["n_orig"] > 0 and k["max"] <= TOL for k in keep))
     entry["styled"] = True
+    if interfaces:
+        candidates = _interface_states(styled, interfaces)
+        for name, row in candidates.items():
+            entry["interfaces"][name]["styled"] = row
+        entry["styled"] = all(row["pass"] for pair in entry["interfaces"].values() for row in pair.values())
+        entry["pass"] = entry["pass"] and entry["styled"]
     return styled, entry
 
 
@@ -252,9 +357,16 @@ def _in_box(pts, b):
 
 def _line(part, e):
     r = e["recipe"]
+    failed_interfaces = [
+        f"{name} ({state})"
+        for name, pair in e.get("interfaces", {}).items()
+        for state, row in pair.items()
+        if row is not None and not row["pass"]
+    ]
+    interface_status = f" | interfaces FAIL {', '.join(failed_interfaces)}" if failed_interfaces else ""
     if not r["pass"]:
         return (f"STYLE {part}: recipe FAIL (vol ratio {r['vol_ratio']:.3f}, max "
-                f"{max(r['max_part_to_rebuilt'], r['max_rebuilt_to_part']):.3f} mm) | FAIL")
+                f"{max(r['max_part_to_rebuilt'], r['max_rebuilt_to_part']):.3f} mm){interface_status} | FAIL")
     fits = e["fits"]
     worst = max((f["max"] for f in fits.values()), default=0.0)
     names = ", ".join(f"{k} {f['max']:.3f}" for k, f in fits.items())
@@ -269,7 +381,7 @@ def _line(part, e):
         keep = f"keep FAIL box {first[0]} not measured"
     else:
         keep = f"keep FAIL box {first[0]} max {first[1]['max']:.3f} mm"
-    return f"STYLE {part}: recipe ok | {fit} | {keep} | {'PASS' if e['pass'] else 'FAIL'}"
+    return f"STYLE {part}: recipe ok | {fit} | {keep}{interface_status} | {'PASS' if e['pass'] else 'FAIL'}"
 
 
 def _round(o):
@@ -326,8 +438,12 @@ def _run(folder):
     tmp = tempfile.mkdtemp(dir=folder, prefix=".styled-")
     try:
         for rel in files:
-            os.makedirs(os.path.dirname(os.path.join(tmp, rel)), exist_ok=True)
-            shutil.copy2(os.path.join(folder, rel), os.path.join(tmp, rel))
+            for d in reversed([*owned._parents(rel)]):         # each folder keeps its own access bits
+                if not os.path.isdir(os.path.join(tmp, d)):
+                    os.mkdir(os.path.join(tmp, d))
+                    owned.copy_mode(os.path.join(folder, d), os.path.join(tmp, d))
+            shutil.copyfile(os.path.join(folder, rel), os.path.join(tmp, rel))
+            owned.copy_mode(os.path.join(folder, rel), os.path.join(tmp, rel))
         lines, report = [], {}
         for part, (styled, entry) in results.items():
             if entry.pop("styled"):

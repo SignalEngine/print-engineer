@@ -3,6 +3,7 @@
 import hashlib
 import json
 import os
+import stat
 import shutil
 
 MANIFEST = ".pe-owned.json"
@@ -89,12 +90,21 @@ def _parents(rel):
         d = os.path.dirname(d)
 
 
-def replace(folder, by, name, new, regenerated=None):
+def copy_mode(source, target):
+    """Gives `target` the access bits of `source`, never setuid, setgid or sticky; the owner can always write it (and
+    enter it, for a folder), as print-engineer edits its copies."""
+    mode = stat.S_IMODE(os.stat(source).st_mode) & 0o777
+    if os.stat(source).st_gid != os.stat(target).st_gid:
+        mode &= ~0o070      # the copy's group is not the one these bits were for
+    os.chmod(target, mode | (stat.S_IRWXU if os.path.isdir(target) else stat.S_IRUSR | stat.S_IWUSR))
+
+
+def replace(folder, by, name, new, regenerated=None, mode=None):
     """Removes the old `folder` (after check) and renames `new` into its place, with the umask's normal folder mode
     (mkdtemp makes it 0700)."""
     check(folder, by, name, regenerated)
     mask = os.umask(0)
     os.umask(mask)
-    os.chmod(new, 0o777 & ~mask)
+    os.chmod(new, (0o777 & ~mask) if mode is None else mode)
     shutil.rmtree(folder, ignore_errors=True)
     os.rename(new, folder)

@@ -14,6 +14,7 @@ import tempfile
 
 import trimesh
 
+from print_engineer import slop
 from print_engineer.names import plus_problem
 
 LINKS = ("print-in-place", "pivot-hold")
@@ -37,7 +38,7 @@ def _need(ok, message):
 
 def rod(path):
     """(diameter mm, length mm, volume ratio to a cylinder, why not or None) of the mesh at `path`."""
-    mesh = trimesh.load(path, force="mesh")
+    mesh = slop.clean(trimesh.load(path, force="mesh"))
     extents = sorted(float(e) for e in mesh.bounding_box_oriented.primitive.extents)
     diameter, length = (extents[0] + extents[1]) / 2, extents[2]
     ratio = float(mesh.volume) / (math.pi * (diameter / 2) ** 2 * length) if diameter and length else 0.0

@@ -28,7 +28,7 @@ sys.path.insert(0, os.path.dirname(HERE))
 import numpy as np  # noqa: E402
 import trimesh  # noqa: E402
 
-from print_engineer import bridges, jobs, report, support_spots  # noqa: E402
+from print_engineer import bridges, jobs, report, slop, support_spots  # noqa: E402
 
 SLICE_GATE = os.path.join(HERE, "slice_gate.py")
 VERIFY = os.path.join(HERE, "verify_model.py")
@@ -144,7 +144,7 @@ def check_wall(path, seed=0):
     """The wall row of one STL, read in its own frame so min_xyz points into the model."""
     row = {"status": "FAIL", "thin_count": None, "min_mm": None, "min_xyz": None, "counted": 0, "no_hit": 0, "why": ""}
     try:
-        mesh = trimesh.load(path, force="mesh")
+        mesh = slop.clean(trimesh.load(path, force="mesh"))
         if not mesh.is_watertight:
             return dict(row, why="not watertight")
         if type(mesh.ray).__module__ != "trimesh.ray.ray_pyembree":  # the rtree engine needs minutes and GBs

@@ -4,7 +4,7 @@
 "register" "z" (default) scales by height only, "xyz" scales each axis to the parts' extent. The target is rotated (XYZ degrees, about its bbox centre), scaled so its height equals the
 assembly height, and moved onto the assembly (bbox only, no ICP). Both are drawn flat (no lighting) from six fixed
 orthographic views on one shared pixel grid. Writes <folder>/look-target/<view>.png (green = target only, red = parts only,
-yellow = both, magenta = both but a different colour label) and scores.json. Exit 2 and no look-target/ on bad input."""
+yellow = both, magenta = both but a different measured colour label) and scores.json. Exit 2 on bad input."""
 import json
 import math
 import os
@@ -51,7 +51,7 @@ def views():
 
 # ---- reading the target folder -------------------------------------------------------------------------------------
 
-def _spec(target_dir):
+def read_spec(target_dir):
     if not os.path.isdir(target_dir):
         raise TargetError(f"{target_dir}: not a folder")
     path = os.path.join(target_dir, "target.json")
@@ -64,6 +64,12 @@ def _spec(target_dir):
         raise TargetError(f"target.json: not valid JSON ({type(e).__name__})") from None
     if not isinstance(spec, dict):
         raise TargetError("target.json: must be an object")
+    return spec
+
+
+def _spec(target_dir, spec=None):
+    if spec is None:
+        spec = read_spec(target_dir)
     m = spec.get("mesh")
     if not isinstance(m, str) or os.path.isabs(m) or os.path.normpath(m).split(os.sep)[0] in ("..", "") or ":" in m:
         raise TargetError('target.json: "mesh" must be a file name inside the target folder')
@@ -96,6 +102,37 @@ def _spec(target_dir):
         if name not in pal:
             raise TargetError(f'target.json: part {part} uses "{name}", which is not in the palette')
     return spec
+
+
+def _projections(target_dir, mapping):
+    if not isinstance(mapping, dict) or not mapping:
+        raise TargetError('target.json: "projections" must be a non-empty object of view name -> PNG path')
+    root = os.path.realpath(target_dir)
+    images = {}
+    for name, rel in mapping.items():
+        if name not in _SIDES:
+            raise TargetError(f'target.json: "projections" has unknown view "{name}"')
+        what = f'projection "{name}"'
+        if not isinstance(rel, str) or not rel or os.path.isabs(rel) or ":" in rel or "\0" in rel:
+            raise TargetError(f"{what}: enter a relative PNG path inside the target folder")
+        path = os.path.realpath(os.path.join(root, rel))
+        if os.path.normpath(rel).split(os.sep)[0] == ".." or not owned._within(path, root):
+            raise TargetError(f"{what}: PNG must stay inside the target folder")
+        if not os.path.isfile(path):
+            raise TargetError(f"{what}: {rel} is missing or is not a file")
+        try:
+            with Image.open(path) as image:
+                if image.format != "PNG" or image.mode != "RGBA":
+                    raise TargetError(f"{what}: {rel} must be an RGBA PNG")
+                if max(image.size) > 4096:
+                    raise TargetError(f"{what}: {rel} exceeds 4096 pixels on an axis")
+                bounds = image.getchannel("A").point([0] * 128 + [255] * 128).getbbox()
+                if bounds is None:
+                    raise TargetError(f"{what}: {rel} has no pixels with alpha at least 128")
+                images[name] = image.crop(bounds)
+        except (OSError, ValueError, SyntaxError, Image.DecompressionBombError) as e:
+            raise TargetError(f"{what}: cannot read {rel} ({type(e).__name__})") from None
+    return images
 
 
 def _face_rgb(g):
@@ -222,9 +259,12 @@ def raster(mesh, labels, window, d, r, u):
             "depth": np.where(hit, t, 0.0).reshape(shape), "normal": n.reshape(ny, nx, 3), "px": px, "diag": diag}
 
 
-def edges(R):
-    """Edge pixels: silhouette boundary, depth jump > 2 px, normal angle > 30 deg, or label change, to a 4-neighbour."""
+def edges(R, labels=None, known=None):
+    """Edge pixels: silhouette boundary, depth jump > 2 px, normal angle > 30 deg, or label change, to a 4-neighbour.
+    `labels` replaces the raster's own; a label change counts only where both pixels are `known` (None = everywhere)."""
     hit, lab, dep, nor, px = R["hit"], R["label"], R["depth"], R["normal"], R["px"]
+    lab = lab if labels is None else labels
+    known = np.ones_like(hit) if known is None else known
     e = np.zeros_like(hit)
     cos = np.cos(np.radians(EDGE_NORMAL_DEG))
     for axis, shift in ((0, 1), (0, -1), (1, 1), (1, -1)):
@@ -239,12 +279,12 @@ def edges(R):
         e |= hit & ~o_hit
         e |= both & (abs(dep - o_dep) > DEPTH_JUMP_PX * px)
         e |= both & (np.einsum("ijk,ijk->ij", nor, o_nor) < cos)
-        e |= both & (lab != o_lab)
+        e |= both & known & np.roll(known, shift, axis) & (lab != o_lab)
     return e
 
 
-def edge_mm(Rt, Rp):
-    et, ep = edges(Rt), edges(Rp)
+def edge_mm(Rt, Rp, projected_labels=None, known=None):
+    et, ep = edges(Rt, projected_labels, known), edges(Rp, None, known)
     if not et.any() and not ep.any():
         return 0.0
     if not et.any() or not ep.any():
@@ -259,22 +299,57 @@ def iou(a, b):
     return float((a & b).sum() / u) if u else 1.0
 
 
-def score_view(Rt, Rp, names):
+def _project(Rt, image, palette, name):
+    hit = Rt["hit"]
+    y, x = np.nonzero(hit)
+    if not y.size:
+        raise TargetError(f'projection "{name}": the target has no visible pixels')
+    top, bottom, left, right = y.min(), y.max() + 1, x.min(), x.max() + 1
+    region = np.s_[top:bottom, left:right]
+    rgba = np.asarray(image.resize((right - left, bottom - top), Image.Resampling.NEAREST))
+    known = np.zeros_like(hit)
+    known[region] = hit[region] & (rgba[:, :, 3] >= 128)
+    if not known.any():
+        raise TargetError(f'projection "{name}": no pixels with alpha at least 128 land on the target')
+    rgb = rgba[:, :, :3][known[region]].astype(float)
+    labels = Rt["label"].copy()
+    labels[known] = np.argmin(((rgb[:, None] - palette) ** 2).sum(axis=2), axis=1)
+    return labels, known
+
+
+def _colour_iou(t_hit, t_labels, p_hit, p_labels, names):
+    scores = []
+    for i in range(len(names)):
+        t = t_hit & (t_labels == i)
+        p = p_hit & (p_labels == i)
+        if t.any() or p.any():
+            scores.append(iou(t, p))
+    return float(np.mean(scores)) if scores else 1.0
+
+
+def score_view(Rt, Rp, names, projected_labels=None, known=None):
     sil = iou(Rt["hit"], Rp["hit"])
-    present = [i for i in range(len(names)) if ((Rt["hit"] & (Rt["label"] == i)).any() or (Rp["hit"] & (Rp["label"] == i)).any())]
-    col = float(np.mean([iou(Rt["hit"] & (Rt["label"] == i), Rp["hit"] & (Rp["label"] == i)) for i in present])) if present else 1.0
-    em = edge_mm(Rt, Rp)
+    em = edge_mm(Rt, Rp, projected_labels, known)
+    if known is None:
+        col = _colour_iou(Rt["hit"], Rt["label"], Rp["hit"], Rp["label"], names)
+    elif known.any():
+        col = _colour_iou(Rt["hit"] & known, projected_labels, Rp["hit"] & known, Rp["label"], names)
+    else:
+        geometric = W_SIL * sil + W_EDGE * max(0.0, 1 - em / EDGE_MM_FULL)
+        return {"silhouette": sil, "colour": None, "edge_mm": em, "score": geometric / (W_SIL + W_EDGE)}
     return {"silhouette": sil, "colour": col, "edge_mm": em,
             "score": W_SIL * sil + W_COLOUR * col + W_EDGE * max(0.0, 1 - em / EDGE_MM_FULL)}
 
 
-def overlay(Rt, Rp, path):
+def overlay(Rt, Rp, path, projected_labels=None, known=None):
     img = np.full(Rt["hit"].shape + (3,), 255, np.uint8)
     t, p = Rt["hit"], Rp["hit"]
     img[t & ~p] = OVERLAY["target"]
     img[p & ~t] = OVERLAY["parts"]
     img[t & p] = OVERLAY["both"]
-    img[t & p & (Rt["label"] != Rp["label"])] = OVERLAY["differ"]
+    compared = t & p if known is None else t & p & known
+    labels = Rt["label"] if projected_labels is None else projected_labels
+    img[compared & (labels != Rp["label"])] = OVERLAY["differ"]
     Image.fromarray(img).resize((img.shape[1] * 2, img.shape[0] * 2), Image.NEAREST).save(path)
 
 
@@ -324,13 +399,24 @@ def score(folder, target_mesh, target_labels, parts_mesh, parts_labels, names, o
 
 def _draw(out, mesh, info, tm, pm, target_labels, parts_mesh, parts_labels, names, opts, lines):
     per = {}
+    projections = opts.get("projections")
+    palette = opts.get("palette")
     for name, (d, r, u) in views().items():
         win = windows(tm, pm)[name]
         Rt, Rp = raster(mesh, target_labels, win, d, r, u), raster(parts_mesh, parts_labels, win, d, r, u)
-        per[name] = score_view(Rt, Rp, names)
-        overlay(Rt, Rp, os.path.join(out, f"{name}.png"))
-        s = per[name]
-        lines.append(f"LOOK TARGET {name}: silhouette {s['silhouette']:.4f} colour {s['colour']:.4f} "
+        labels, known = None, None
+        if projections is not None:
+            labels, known = (_project(Rt, projections[name], palette, name) if name in projections
+                             else (Rt["label"], np.zeros_like(Rt["hit"])))
+        s = per[name] = score_view(Rt, Rp, names, labels, known)
+        if projections is not None:
+            counts = np.bincount(labels[known], minlength=len(names))
+            s.update(colour_source="projection" if name in projections else "unmeasured",
+                     colour_coverage=float(known.sum() / Rt["hit"].sum()) if name in projections else 0.0,
+                     colour_pixels={label: int(count) for label, count in zip(names, counts, strict=True)})
+        overlay(Rt, Rp, os.path.join(out, f"{name}.png"), labels, known)
+        colour = "n/a" if s["colour"] is None else f"{s['colour']:.4f}"
+        lines.append(f"LOOK TARGET {name}: silhouette {s['silhouette']:.4f} colour {colour} "
                      f"edge {s['edge_mm']:.2f} mm score {s['score']:.4f}")
     given = opts.get("views")
     weights = {n: float(given.get(n, 1.0)) if given is not None else 1.0 for n in per}
@@ -340,7 +426,8 @@ def _draw(out, mesh, info, tm, pm, target_labels, parts_mesh, parts_labels, name
     reg = {"scale": info["scale"], "target_mm": info["target_mm"], "parts_mm": info["parts_mm"]}
     if info.get("scales"):
         reg.update(mode="xyz", scales=info["scales"])
-    data = {"views": {n: {k: round(v, 4) for k, v in s.items()} for n, s in per.items()}, "total": round(total, 4),
+    data = {"views": {n: {k: round(v, 4) if isinstance(v, float) else v for k, v in s.items()} for n, s in per.items()},
+            "total": round(total, 4),
             "registration": json.loads(json.dumps(reg), parse_float=lambda v: round(float(v), 4))}
     if given is not None:
         data["weights"] = weights
@@ -349,13 +436,16 @@ def _draw(out, mesh, info, tm, pm, target_labels, parts_mesh, parts_labels, name
     return data
 
 
-def prepare(folder, target_dir):
+def prepare(folder, target_dir, spec=None):
     """Reads and checks everything before any drawing. -> state for run(). Raises TargetError."""
-    spec = _spec(target_dir)
+    spec = _spec(target_dir, spec)
+    opts = {"register": spec.get("register", "z"), "views": spec.get("views")}
+    if "projections" in spec:
+        opts.update(projections=_projections(target_dir, spec["projections"]),
+                    palette=np.array(list(spec["palette"].values()), float))
     target_mesh, target_labels = load_target(target_dir, spec)
     parts_mesh, parts_labels = assembly(folder, spec)
-    return (target_mesh, target_labels, parts_mesh, parts_labels, list(spec["palette"]),
-            {"register": spec.get("register", "z"), "views": spec.get("views")})
+    return target_mesh, target_labels, parts_mesh, parts_labels, list(spec["palette"]), opts
 
 
 def run(folder, state):

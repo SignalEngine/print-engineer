@@ -16,6 +16,7 @@ SHELL = [ROOT / "install.sh", *sorted((ROOT / "examples").glob("*/run.sh"))]
 # every place the code starts a program, and the table rows it needs; a new place fails until it is listed here
 STARTS = {
     ("docs/make_images.py", "command"): ["ffmpeg"],      # the README GIFs
+    ("print_engineer/cover.py", "[sys.executable, '-I', '-B', '-c', script, PACKAGE_ROOT, stage, *options, '--', str(folder)]"): ["Python 3.12 and packages"],
     ("print_engineer/doctor.py", "command"): [],          # runs --version of the programs found by which()
     ("print_engineer/guide.py", "command"): ["ffmpeg"],   # the gif and the mp4
     ("print_engineer/look.py", "command"): ["ffmpeg"],     # tiles the pictures into look.png

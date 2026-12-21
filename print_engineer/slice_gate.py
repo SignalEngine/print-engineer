@@ -13,7 +13,7 @@ import os, sys, argparse, subprocess, shutil, tempfile, re
 import trimesh
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-from print_engineer import orca  # noqa: E402
+from print_engineer import orca, slop  # noqa: E402
 
 ORCA_BIN = orca.find()                       # None when OrcaSlicer is not installed
 PROFILES_ROOT = orca.profiles_root(ORCA_BIN)
@@ -170,7 +170,7 @@ def main():
         print(problem)
         sys.exit(2)
 
-    m = load_any(a.model)
+    m = slop.clean(load_any(a.model))
     if not m.is_watertight and a.allow_open:
         print("WARN: mesh is not watertight — slicing it as-is (--allow-open); OrcaSlicer repairs what it can.")
     elif not m.is_watertight:

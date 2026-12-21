@@ -88,6 +88,7 @@ def test_right_skin_passes_all_three_checks(lab, tmp_path, capsys):
     print(out, r)
     assert code == 0 and err == "" and out[-1] == "STYLE: PASS", (out, err)
     assert out[0].startswith("STYLE part.stl: recipe ok | fits max 0.0") and out[0].endswith("| PASS")
+    assert "interfaces" not in r and "interfaces" not in out[0]
     assert r["recipe"]["pass"] and abs(r["recipe"]["vol_ratio"] - 1) < 0.001
     assert set(r["fits"]) == {f"{i}:{p}" for i, (_, p) in enumerate(OPS)}
     assert all(v["n"] > 100 and v["max"] <= style.TOL for v in r["fits"].values()), r["fits"]
@@ -396,7 +397,7 @@ def test_r1_a_tampered_file_in_a_real_styled_folder_is_refused(lab, tmp_path, ca
 def test_r1_a_failed_run_leaves_a_real_previous_styled_folder(lab, tmp_path, capsys, monkeypatch):
     f = _project(lab, tmp_path, "right")
     _prev(f, capsys)
-    monkeypatch.setattr(style.shutil, "copy2", lambda *a, **k: (_ for _ in ()).throw(OSError("disk full")))
+    monkeypatch.setattr(style.shutil, "copyfile", lambda *a, **k: (_ for _ in ()).throw(OSError("disk full")))
     assert _run(f, capsys)[0] == 2
     assert (f / "styled" / "part.stl").is_file() and not [p for p in f.iterdir() if p.name.startswith(".styled-")]
 
@@ -482,3 +483,149 @@ def test_r3_an_unreadable_owned_file_is_not_owned_not_a_traceback(tmp_path, monk
     monkeypatch.setattr(owned, "_sha", boom)
     with pytest.raises(owned.NotOwned):
         owned.check(str(d), "look", "look-target")
+
+
+SOCKET = {"void": [[0, 0, 1], [0, 0, 3]], "solid": [[3, 0, 3]], "margin_mm": 0.2}
+
+
+@pytest.fixture
+def socket_project(tmp_path):
+    folder = tmp_path / "socket"
+    (folder / "style").mkdir(parents=True)
+    (folder / "print.json").write_text(json.dumps({"parts": {"part.stl": {"up": [0, 0, 1]}}}))
+    box = Box(20, 20, 10, align=MIN_Z)
+    for name, body in (
+        ("open", box - Pos(0, 0, 2) * Cylinder(2, 6)),
+        ("sealed", box),
+        ("wide", box - Pos(0, 0, 2) * Cylinder(4, 6)),
+    ):
+        _stl(body, str(folder / "style" / f"{name}.stl"))
+
+    def project(original="open", styled="open", recipe=None, interfaces=None):
+        shutil.copyfile(folder / "style" / f"{original}.stl", folder / "part.stl")
+        entry = {
+            "skin_before": f"style/{recipe or original}.stl",
+            "skin": f"style/{styled}.stl",
+            "ops": [],
+            "interfaces": {"Mounting socket": SOCKET} if interfaces is None else interfaces,
+        }
+        (folder / "style.json").write_text(json.dumps({"parts": {"part.stl": entry}}))
+        return folder
+
+    return project
+
+
+@pytest.mark.parametrize(("original", "styled", "bad_group"), [
+    ("open", "open", None),
+    ("sealed", "open", "void"),
+    ("wide", "open", "solid"),
+    ("open", "sealed", "void"),
+    ("open", "wide", "solid"),
+    ("sealed", "sealed", "void"),
+])
+def test_required_interfaces_on_each_mesh(socket_project, capsys, original, styled, bad_group):
+    folder = socket_project(original, styled)
+    code, out, err = _run(folder, capsys)
+    assert (code, err) == (int(bad_group is not None), ""), (out, err)
+    report = _report(folder)
+    assert report["recipe"]["pass"] and report["fits"] == {} and report["keep"] == []
+    assert report["pass"] == (bad_group is None)
+    for state, geometry in (("original", original), ("styled", styled)):
+        row = report["interfaces"]["Mounting socket"][state]
+        assert row["pass"] == (geometry == "open")
+        assert (f"Mounting socket ({state})" in out[0]) == (geometry != "open")
+        for group in ("void", "solid"):
+            clearance = row[f"min_{group}_clearance_mm"]
+            if geometry != "open" and group == bad_group:
+                assert clearance < 0
+            else:
+                assert clearance >= SOCKET["margin_mm"]
+    if bad_group:
+        assert (folder / "styled" / "part.stl").read_bytes() == (folder / "part.stl").read_bytes()
+    else:
+        assert (folder / "styled" / "part.stl").read_bytes() != (folder / "part.stl").read_bytes()
+
+
+def test_recipe_failure_reports_original_interfaces_only(socket_project, capsys):
+    folder = socket_project(original="sealed", recipe="open")
+    code, out, err = _run(folder, capsys)
+    assert code == 1 and not err
+    report = _report(folder)
+    assert not report["recipe"]["pass"]
+    row = report["interfaces"]["Mounting socket"]
+    assert row["original"]["pass"] is False and row["styled"] is None
+    assert "recipe FAIL" in out[0] and "Mounting socket (original)" in out[0]
+    assert (folder / "styled" / "part.stl").read_bytes() == (folder / "part.stl").read_bytes()
+
+
+@pytest.mark.parametrize(("interfaces", "message"), [
+    ({}, "interfaces"),
+    ([], "interfaces"),
+    ({" ": SOCKET}, "interface name"),
+    ({"Bad\nname": SOCKET}, "interface name"),
+    ({"Socket": []}, "Socket"),
+    ({"Socket": {**SOCKET, "extra": 1}}, "extra"),
+    ({"Socket": {"void": SOCKET["void"], "solid": SOCKET["solid"]}}, "margin_mm"),
+    ({"Socket": {**SOCKET, "void": []}}, "void"),
+    ({"Socket": {**SOCKET, "solid": [[0, 1]]}}, "solid"),
+    ({"Socket": {**SOCKET, "solid": [[True, 1, 2]]}}, "solid"),
+    ({"Socket": {**SOCKET, "void": [[0, float("nan"), 2]]}}, "void"),
+    ({"Socket": {**SOCKET, "margin_mm": 0}}, "margin_mm"),
+    ({"Socket": {**SOCKET, "margin_mm": True}}, "margin_mm"),
+    ({"Socket": {**SOCKET, "margin_mm": float("inf")}}, "margin_mm"),
+])
+def test_invalid_interfaces_fail_before_writing(socket_project, capsys, interfaces, message):
+    folder = socket_project(interfaces=interfaces)
+    code, out, err = _run(folder, capsys)
+    assert code == 2 and not out and "part.stl" in err and message in err, err
+    assert not (folder / "styled").exists()
+
+
+def test_depth_measures_overlapping_shells_as_their_union():
+    move = trimesh.transformations.translation_matrix
+    box = trimesh.creation.box
+    cross = trimesh.util.concatenate([box((20, 20, 20)), box((10, 10, 40))])
+    assert style.depth(cross, [[4.95, 0, 0], [0, 0, 18], [0, 0, 23]]) == pytest.approx([5.05, 2, -3], abs=0.1)
+    hole = box((6, 6, 6))
+    hole.invert()
+    hollow = trimesh.util.concatenate([box((20, 20, 20)), hole, box((10, 10, 10), move((14, 0, 0))), box((2, 2, 2))])
+    # the middle of a loose bead in a cavity, the cavity itself, the wall around it, past the overlapping box
+    assert style.depth(hollow, [[0, 0, 0], [2, 0, 0], [6, 0, 0], [20, 0, 0]]) == pytest.approx([1, -1, 3, -1], abs=1e-3)
+
+
+def test_required_interface_fails_when_a_clearance_is_nonfinite(socket_project, capsys, monkeypatch):
+    folder = socket_project()
+    measure = style.depth
+
+    def nonfinite(mesh, points):
+        distances = measure(mesh, points)
+        distances[0] = np.nan
+        return distances
+
+    monkeypatch.setattr(style, "depth", nonfinite)
+    code, _, err = _run(folder, capsys)
+    assert code == 1 and not err
+    rows = _report(folder)["interfaces"]["Mounting socket"]
+    for row in rows.values():
+        assert row == {"pass": False, "min_void_clearance_mm": None, "min_solid_clearance_mm": 1.0}
+
+
+def test_style_copy_keeps_folder_access_and_drops_setuid(lab, tmp_path, capsys):
+    f = _project(lab, tmp_path, "right")
+    (f / "private").mkdir()
+    (f / "private" / "a.step").write_text("a")
+    (f / "private").chmod(0o700)
+    (f / "tool").write_text("x")
+    (f / "tool").chmod(0o4755)
+    assert _run(f, capsys)[0] == 0
+    assert (f / "styled" / "private").stat().st_mode & 0o777 == 0o700
+    assert (f / "styled" / "tool").stat().st_mode & 0o7777 == 0o755
+
+
+def test_clean_leaves_no_vertex_of_a_dropped_triangle():
+    from print_engineer import slop
+    box = trimesh.creation.box((10, 10, 10))
+    n = len(box.vertices)
+    mesh = trimesh.Trimesh(np.vstack([box.vertices, [[30, 30, 30]]]), np.vstack([box.faces, [[0, 0, n]]]), process=False)
+    slop.clean(mesh)
+    assert mesh.is_watertight and mesh.body_count == 1 and len(mesh.vertices) == n

@@ -13,9 +13,19 @@ OVERLAP_MM3 = 1e-3      # below this an intersection is touching faces
 CONTACT_MM3 = 1e-6      # contact in the play search: at OVERLAP_MM3 a round part sank 0.001-0.002 mm first, so play read long
 
 
+def clean(mesh):
+    """The mesh without zero-area triangles when they are all that keeps it open: CAD exporters leave them at rounded
+    corners and crowns. Changed in place, and returned."""
+    if not mesh.is_watertight and len(mesh.faces):
+        mesh.update_faces(mesh.nondegenerate_faces())
+        mesh.remove_unreferenced_vertices()      # a vertex only they used would count as a body
+    return mesh
+
+
 def manifold(mesh):
     mesh = mesh.copy()
     mesh.merge_vertices()
+    clean(mesh)
     if not len(mesh.faces) or not mesh.is_watertight:
         raise ValueError("mesh is empty or not watertight")
     m = mf.Manifold(mf.Mesh(vert_properties=np.asarray(mesh.vertices, np.float32),

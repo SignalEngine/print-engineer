@@ -268,6 +268,7 @@ solids and the `mates.json` and `assembly.json` rows that check them. To export 
 | `print-engineer export <folder> [--printer ...] [--orca ...]` | writes one editable OrcaSlicer 3MF project per printed part (needs OrcaSlicer) |
 | `print-engineer finish <folder> [--printer ...] [--orca ...]` | runs all seven post-drawing stages; stops at the first failure |
 | `print-engineer look <folder>` | writes `look.png`: the assembly and each printed part from several sides, one `LOOK row R column C` line per tile (needs f3d and ffmpeg) |
+| `print-engineer cover <assembly> --target <target> --candidate <folder>` | compare prepared covers and save the best passing candidate to `<assembly>/cover-result/` |
 | `print-engineer style <folder>` | restyles parts' outer skins from `style.json` and checks every fit feature stayed put; writes `<folder>/styled/` |
 | `print-engineer guide <folder>` | writes assembly steps and an animation (needs f3d and ffmpeg) |
 | `print-engineer calibrate plate DIR [--material PLA]` | writes the calibration plate: `DIR/frame`, `DIR/slider`, `DIR/peg`, `DIR/pivots` (each a folder `printable` can slice), `DIR/plate.stl` (one print, 236 x 236 mm) and a `DIR/results.json` to fill in |
@@ -295,9 +296,92 @@ Big or new requests need research before drawing: find five proven designs, choo
    "keep": [[-20, 20, 5, 30, 59.5, 60.5]]}}}
 ```
 
+To check a required feature such as a mounting socket, add `interfaces` to that part's entry in `style.json`.
+
+```json
+{
+  "interfaces": {
+    "Mounting socket": {
+      "void": [[0, 0, 0.5], [0, 0, 2.5], [0, 0, 4.5]],
+      "solid": [[-3, 0, 2.5], [3, 0, 2.5]],
+      "margin_mm": 0.2
+    }
+  }
+}
+```
+
+`void` points must be empty and `solid` points must lie in material. Read the
+coordinates in millimetres from the assembled CAD or STL, using the same origin
+and axes as the meshes in `style.json`. Sample the socket mouth, mid-depth and
+inner reach, and put solid points beside the walls where practical. In this
+example the points are at least 0.4 mm from the nearest surface and the required
+margin is 0.2 mm. Set the margin below the smallest planned clearance at your
+points. The check verifies the sampled locations and their clearance.
+
+The command names the failed interface and mesh. If `original` fails in
+`styled/style-report.json`, check the source mesh and the witness coordinates.
+If only `styled` fails, inspect the proposed skin. The report gives the minimum
+clearance for each group, with positive values on the required side of the
+surface. On an interface failure, `styled/` contains the report and a copy of
+the source STL for that part.
+
 The part is rebuilt as the skin, cut flat at `bed_z`, then each op in order (`add` joins, `cut` removes; each op is the exact STL the part script used). Three checks run per part: the recipe (the unstyled `skin_before` must rebuild the part, or the op list does not describe it), fit drift (points on each op that lie deeper than 1 mm inside the skin must stay within 0.05 mm of the styled part) and `keep` boxes (surfaces the styling may not touch, within 0.05 mm). The result is written to `<folder>/styled/`, so `check`, `printable` and `look` run on it unchanged. The folder itself is not changed. Exit 0 means every part passed, 1 a check failed (`styled/` is still written so you can look at it), 2 an input problem.
 
+Use `print_engineer.style_moves` in a CAD script to prepare a styled skin. This example rounds only the top edges of a block with its bed at Z = 0.
+
+```python
+from build123d import Solid
+from print_engineer.style_moves import crown_top, round_edges
+
+skin = Solid.make_box(20, 16, 5)
+top_edges = [edge for edge in skin.edges() if edge.bounding_box().min.Z == 5]
+rounded = round_edges(skin, top_edges, radius_mm=1)
+crowned = crown_top(skin, center_xy=(10, 8), half_spans_mm=(6, 4), rise_mm=2)
+```
+
+Tessellate the chosen result in the original part frame and put its STL path in the recipe's `skin` field. On a real part, choose edges away from mating surfaces and place the crown on a flat top with material under its footprint.
+
+For separate trim, position the manifold3d body and trim in the same frame and call `split_trim(body, trim, material="PLA", down="-z")`. Model any key as part of the trim before calling the helper. The returned body has a slide pocket sized from the material's fit table, and the trim keeps its seated position. Check retention in the assembly.
+
 In `look --target`, `target.json` can also hold `"views": {"left": 0}` (a weight per view; the total is the weighted mean) and `"register": "xyz"` (scale each axis to the parts, not only the height).
+
+To score colours from a concept image, crop the foreground in your image editor. Make the background and any areas you want to exclude transparent. Keep the outermost pixels of the object opaque on all four sides: the opaque area is stretched to the outline of the target, so an excluded top, base or side moves every other colour. Save it with hard edges (no antialiasing): the blended pixels of a soft edge can score as a third palette colour. Save an RGBA PNG inside the target folder, up to 4096 pixels per axis. Add a `projections` entry to your existing `target.json` for the view the image shows. This example maps the front view.
+
+```json
+{
+  "projections": {"front": "concept/front.png"}
+}
+```
+
+The view names are `front`, `back`, `left`, `right`, `top`, and `iso`. The command fits the image's foreground bounds to the target silhouette's bounds in that view. It counts pixels with alpha of at least 128 that land on the target and matches their colours to the nearest palette entry.
+
+```sh
+print-engineer look <assembly> --target <target>
+```
+
+Open `<assembly>/look-target/scores.json` for the per-view scores and `<assembly>/look-target/<view>.png` for the overlays. `colour_coverage` is the fraction of target silhouette pixels with usable image colour. `colour_pixels` counts those pixels by palette label. `colour n/a` means you supplied no concept image for that view. Its score uses silhouette and edge measurements only. With `projections`, a colour boundary counts as an edge only where the image has usable colour.
+
+### Compare prepared covers
+
+Stage each candidate as a sibling copy of the baseline folder. Change only the skins, ops and trim, and add a `style.json`. Every baseline part (styled or not) must stay as it is, with its `print.json` entry and `supports` rows, its `mates.json` rows and everything `assembly.json` says about it (pose, stock, motion, fixed, cover, flex, glue, chains). The same holds for cut stock, bought parts and any loose STL in the baseline folder (the motion check treats it as an obstacle). New parts that are joined to each other count together and may connect to only one baseline body, whatever the joint: parts are one body when the baseline joins them with `glued` rows, snaps or screws. The `motion` and `flex` rows of `assembly.json` must stay exactly as in the baseline: new parts cannot move or flex, so glue them to a part instead. New parts may not fix a baseline part in place. Keep recipe files out of generated folders such as `styled/`. You may add trim parts with their own mates, glue and steps, but no new mate or glue between two baseline parts. A `supports` row for trim that prints joined to a baseline part counts as a change to that part. Part names must be top-level file names. Label every printed part, trim included, in `target.json` `parts`.
+
+The baseline folder needs an `interfaces.json` for every part a candidate restyles. It uses the same interface shape as `style.json`, one object per part. `{}` means the part has no openings to protect.
+
+```json
+{"part.stl": {"Mounting socket": {"void": [[0, 0, 2.5]], "solid": [[-3, 0, 2.5]], "margin_mm": 0.2}}}
+```
+
+```sh
+print-engineer cover baseline --target reference --candidate rounded --candidate two-piece
+```
+
+The baseline must pass its own interfaces. Cover copies the baseline interfaces into each candidate's scratch `style.json` (the baseline wins on a shared name) and replaces its scratch `interfaces.json`, so the winner keeps them. Your folders are never changed. Each candidate then runs style, assembly check, printability and look. Every candidate is scored. The highest score that beats the baseline by at least 0.0001 wins; on a tie the first named wins.
+
+Open `baseline/cover-result/report.json`: `baseline`, `candidates` (`name`, `stage`, `status`, `exit_code`, `reason`, `total`, `improvement`, `views`, `overlays`) and `selected`. `status` is `scored`, `failed` or `error`. A candidate that changed a baseline part is `failed` at stage `source`, with a `reason`. A trim part, restyled part, cut stock or bought part that reaches into another part's required opening is `failed` at stage `check`, with a `reason`. `failed` also covers a check that could not judge the part; the stage's own output says why. If a candidate wins, its checked project is in `baseline/cover-result/winner/`. Copy that folder out before you export or check it again: the next run replaces it, and refuses if it holds files that cover did not write.
+
+Exit 0: the run finished (`selected` may be null). Exit 2: an input problem stopped the run before any stage, or a candidate had a stage error, a file it could not copy, or a malformed file: a JSON file that does not parse, or a mate without its `a`, `b`, `kind` and `material` names, or an `assembly.json` with unknown top-level keys, no `steps` list, an empty `add`, or `down` missing from a step that is not last (or present on the last). Anything else `check` rejects, in `assembly.json` (other step keys, item forms, roles, motion, stock, chains, flex) or elsewhere, and any part whose shape fails, makes the candidate `failed`, not `error`, with `check`'s reason, the same exit 1 `check` gives on its own. Either way a bad candidate never wins. The report is still published in the second case; the winner too, unless copying it failed. Move your own files out of `cover-result/` before a re-run.
+
+A candidate must also keep `requirements.json`, `print-engineer.json`, and the order (within each step too), grouping and `down` of the steps that add baseline parts. Limit: `ops` and `keep` in `style.json` are not compared: put every hole and slot that must survive in the baseline `interfaces.json`. No check turns a hinge: a trim part that only gets in the way of a turning arm, with no mate to it, is not found.
 
 ## Examples
 
