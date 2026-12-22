@@ -1,4 +1,5 @@
 """Item 7: the pictures exist, are small enough, are linked from the README, and red means failing."""
+import json
 import struct
 import sys
 from pathlib import Path
@@ -9,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "docs"))
 import make_images  # noqa: E402
 
-NAMES = [f"{e}-{d}.png" for e in make_images.EXAMPLES for d in ("before", "after")]
+NAMES = [f"{e}-{d}.png" for e in make_images.EXAMPLES for d in ("before", "after")] + ["library.png", "sweep.png"]
 
 
 @pytest.mark.parametrize("name", NAMES)
@@ -69,3 +70,22 @@ def test_a_gif_over_the_limits_is_found(tmp_path):
     assert big.stat().st_size > 3_000_000
     assert any("bytes" in p for p in problems) and any("px wide" in p for p in problems)
     assert any("loop" in p for p in problems) and any("ms long" in p for p in problems)
+
+
+@pytest.mark.parametrize("path", [f"images/{n[:-4]}-still.png" for n in make_images.GIFS] + ["site/guide-still.png"])
+def test_still(path):
+    data = (ROOT / "docs" / path).read_bytes()
+    assert data[:8] == b"\x89PNG\r\n\x1a\n" and len(data) <= 400_000
+
+
+def test_site_model_and_guide():
+    glb = (ROOT / "docs" / "site" / "drawer.glb").read_bytes()
+    assert glb[:4] == b"glTF" and len(glb) < 3_000_000
+    doc = json.loads(glb[20:20 + int.from_bytes(glb[12:16], "little")])
+    assert {m["name"]: m["primitives"][0]["material"] for m in doc["meshes"]}["drawer.stl"] == 1   # orange
+    source = ROOT / "examples" / "drawer-rattle" / "after" / "guide" / "assembly.gif"
+    assert (ROOT / "docs" / "site" / "guide.gif").read_bytes() == source.read_bytes()
+
+
+def test_new_gifs_are_listed():
+    assert {"process.gif", "wayin.gif"} <= set(make_images.GIFS)

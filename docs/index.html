@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>print-engineer: check your 3D-printed parts fit before you print</title>
+<meta name="description" content="print-engineer checks that parts fit, hold, go together and print, then writes the build guide. Works with Claude, Codex or any CAD.">
+<meta property="og:title" content="print-engineer: check your 3D-printed parts fit before you print">
+<meta property="og:description" content="print-engineer checks that parts fit, hold, go together and print, then writes the build guide. Works with Claude, Codex or any CAD.">
+<meta property="og:image" content="https://signalengine.github.io/print-engineer/images/process-still.png">
+<link rel="icon" href="site/icon.svg">
+<link rel="stylesheet" href="site.css">
+<script type="module" src="https://cdn.jsdelivr.net/npm/@google/model-viewer@4.0.0/dist/model-viewer.min.js"></script>
+</head>
+<body>
+<main>
+<section class="hero">
+<div>
+<h1>Check your 3D-printed parts fit before you print.</h1>
+<p>print-engineer checks that parts fit, hold, go together and print, then writes the build guide. Works with Claude, Codex or any CAD.</p>
+<div class="install">
+<pre><code id="install">git clone https://github.com/SignalEngine/print-engineer
+cd print-engineer
+./install.sh
+export PATH="$PWD/.venv/bin:$PATH"   # so print-engineer runs from any folder
+bash examples/drawer-rattle/run.sh</code></pre>
+<button type="button" id="copy">Copy</button>
+</div>
+<p>Needs Python 3.12+ and git. Install takes about 30 seconds.</p>
+<p><a class="button" href="https://github.com/SignalEngine/print-engineer">View on GitHub</a></p>
+</div>
+<model-viewer src="site/drawer.glb" camera-controls auto-rotate autoplay shadow-intensity="0.6" tone-mapping="neutral" exposure="0.8" camera-orbit="215deg 65deg auto"
+  alt="3D model of the drawer unit example that you can turn">
+  <p>Your browser cannot show the 3D model.</p>
+</model-viewer>
+</section>
+<section>
+<h2>How it works</h2>
+<picture class="card"><source media="(prefers-reduced-motion: reduce)" srcset="images/process-still.png"><img src="images/process.gif" alt="Five steps: a typed request, the drawn parts, a passing check, the box turned its best way up for printing, then the build guide pictures" loading="lazy"></picture>
+<ol class="names"><li>Describe it</li><li>Draw it</li><li>Check it</li><li>Print it</li><li>Build it</li></ol>
+</section>
+<section>
+<h2>Use it on your own part</h2>
+<ol>
+<li>Export one STL per part from your CAD into one folder, with every part in its assembled position.</li>
+<li>Open a new terminal in that folder, set PATH with the clone's full path, then start <code>claude</code>.</li>
+<li>Type "check my print assembly in this folder" and tell Claude the material.</li>
+</ol>
+<p><a class="anchor" href="https://github.com/SignalEngine/print-engineer#use-it-on-your-design">Read the full steps in the README</a></p>
+</section>
+<section class="feature">
+<div><h2>Fit at printed size</h2><p>Checks fit at printed size, not CAD size, for every joint.</p></div>
+<div class="pictures">
+<picture class="card"><source media="(prefers-reduced-motion: reduce)" srcset="images/fit-still.png"><img src="images/fit.gif" alt="A box and its sliding lid cut across: the lid overlaps the wall and fails, then has a clear gap and passes" loading="lazy"></picture>
+<picture class="card"><source media="(prefers-reduced-motion: reduce)" srcset="images/opener-still.png"><img src="images/opener.gif" alt="A drawer with 0.791 mm of play fails, then the fixed drawer slides in and passes" loading="lazy"></picture>
+</div>
+</section>
+<section class="feature">
+<div><h2>Nothing falls out</h2><p>Checks no part can slide or fall out, also with the covers off. Checks every part has a straight way in, in build order.</p></div>
+<div class="pictures">
+<picture class="card"><source media="(prefers-reduced-motion: reduce)" srcset="images/hold-still.png"><img src="images/hold.gif" alt="A pin lifts out of its hole when nothing holds it; with the part above glued on, it stays put" loading="lazy"></picture>
+<picture class="card"><source media="(prefers-reduced-motion: reduce)" srcset="images/wayin-still.png"><img src="images/wayin.gif" alt="A drawer unit goes together in four steps: torso, feet, lids, then the drawer slides in" loading="lazy"></picture>
+</div>
+</section>
+<section class="feature">
+<div><h2>Best way up and real supports</h2><p>Finds the best way up for each part and counts real slicer supports.</p></div>
+<div class="pictures">
+<picture class="card"><source media="(prefers-reduced-motion: reduce)" srcset="images/supports-still.png"><img src="images/supports.gif" alt="The lid shown in each of its six ways up with its support count; it ends on the best way up" loading="lazy"></picture>
+</div>
+</section>
+<section class="feature">
+<div><h2>Best way to slice</h2><p>Slices each part in up to 4 ways up. The winner has the least support material, then the shortest print.</p></div>
+<div class="pictures">
+<picture class="card"><img src="images/sweep.png" alt="Bars showing print time for each way of slicing the box that passed, with the chosen one in orange" loading="lazy"></picture>
+</div>
+</section>
+<section class="feature">
+<div><h2>Ready-made parts</h2><p>Gives you ready-made clips, pins and dovetails to add to your design.</p></div>
+<div class="pictures">
+<picture class="card"><img src="images/library.png" alt="Four ready-made parts, each in two pieces: catch, cable channel, glue key and pivot" loading="lazy"></picture>
+</div>
+</section>
+<section class="feature">
+<div><h2>Build guide</h2><p>Writes an assembly guide with pictures and an animation, and opens a 3D viewer.</p></div>
+<div class="pictures">
+<picture class="card"><source media="(prefers-reduced-motion: reduce)" srcset="site/guide-still.png"><img src="site/guide.gif" alt="The drawer unit being assembled, one part at a time" loading="lazy"></picture>
+</div>
+</section>
+<section>
+<h2>Examples</h2>
+<h3>A drawer that rattles</h3>
+<div class="pair"><figure><div class="card"><img src="images/drawer-rattle-before.png" alt="drawer, failing" loading="lazy"></div><figcaption>Before</figcaption></figure><figure><div class="card"><img src="images/drawer-rattle-after.png" alt="drawer, passing" loading="lazy"></div><figcaption>After</figcaption></figure></div>
+<h3>A pin with nothing trapping it</h3>
+<div class="pair"><figure><div class="card"><img src="images/falls-apart-before.png" alt="pin that can lift out" loading="lazy"></div><figcaption>Before</figcaption></figure><figure><div class="card"><img src="images/falls-apart-after.png" alt="pin trapped by the part above" loading="lazy"></div><figcaption>After</figcaption></figure></div>
+<h3>A sliding-lid box made in OpenSCAD</h3>
+<div class="pair"><figure><div class="card"><img src="images/openscad-box-before.png" alt="lid too tight" loading="lazy"></div><figcaption>Before</figcaption></figure><figure><div class="card"><img src="images/openscad-box-after.png" alt="lid with the gap from the fit table" loading="lazy"></div><figcaption>After</figcaption></figure></div>
+</section>
+</main>
+<footer>
+<p>Licence: <a href="https://github.com/SignalEngine/print-engineer/blob/main/LICENSE">PolyForm Noncommercial 1.0.0</a> ·
+<a href="https://github.com/SignalEngine/print-engineer">GitHub</a></p>
+</footer>
+<script>
+document.getElementById("copy").addEventListener("click", async () => {
+  const code = document.getElementById("install");
+  try { await navigator.clipboard.writeText(code.textContent); }
+  catch { getSelection().selectAllChildren(code); }
+});
+if (matchMedia("(prefers-reduced-motion: reduce)").matches)
+  for (const name of ["auto-rotate", "autoplay"]) document.querySelector("model-viewer").removeAttribute(name);
+</script>
+</body>
+</html>

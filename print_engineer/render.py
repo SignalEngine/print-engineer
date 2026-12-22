@@ -12,20 +12,20 @@ BLUE = (0.16, 0.45, 0.85, 1.0)
 RED = (0.88, 0.14, 0.12, 1.0)
 
 
-def picture(parts, png, direction=(-0.7, 1.0, -0.8), size=(1200, 900)):
+def picture(parts, png, direction=(-0.7, 1.0, -0.8), size=(1200, 900), bg=(1, 1, 1), light=1.0):
     """`parts` is [(mesh in assembly coordinates, rgba)]; `direction` is where the camera looks. Z is up.
     The camera frames all the meshes."""
-    _f3d(parts, png, size, ["--camera-direction=" + ",".join(str(c) for c in direction)])
+    _f3d(parts, png, size, ["--camera-direction=" + ",".join(str(c) for c in direction)], bg, light)
 
 
-def picture_from(parts, png, eye, focus, size=(1200, 900)):
+def picture_from(parts, png, eye, focus, size=(1200, 900), bg=(1, 1, 1), light=1.0):
     """Like picture, but the camera sits at `eye` and looks at `focus`, so frames of a moving part do not jump."""
     _f3d(parts, png, size, ["--camera-position=" + ",".join(str(c) for c in eye),
                             "--camera-focal-point=" + ",".join(str(c) for c in focus), "--camera-view-up=0,0,1",
-                            "--camera-view-angle=30"])
+                            "--camera-view-angle=30"], bg, light)
 
 
-def _f3d(parts, png, size, camera):
+def _f3d(parts, png, size, camera, bg=(1, 1, 1), light=1.0):
     f3d = shutil.which("f3d")
     if not f3d:
         raise FileNotFoundError("f3d not found")
@@ -43,7 +43,9 @@ def _f3d(parts, png, size, camera):
         model = os.path.join(work, "scene.glb")
         scene.export(model)
         command = [f3d, model, "--dry-run", f"--output={os.path.join(os.path.realpath(os.path.dirname(png) or "."), os.path.basename(png))}", f"--resolution={size[0]},{size[1]}",
-                   "--up=+Z", *camera, "--bg-color=1,1,1", "--anti-aliasing"]
+                   "--up=+Z", *camera, "--bg-color=" + ",".join(f"{c:g}" for c in bg), "--anti-aliasing"]
+        if light != 1.0:
+            command.append(f"--light-intensity={light:g}")
         if sys.platform.startswith("linux") and not os.environ.get("DISPLAY") and shutil.which("xvfb-run"):
             command = ["xvfb-run", "-a", *command]
         r = subprocess.run(command, capture_output=True, text=True, timeout=120)

@@ -1,13 +1,12 @@
 # print-engineer
+**[Website and live 3D demo →](https://signalengine.github.io/print-engineer/)**
 
 Describe a part to Claude, or draw it in any CAD. print-engineer checks the parts fit, hold, move and print, then writes
 the build guide.
 
 Lid too tight? Clip falls out? Needs supports you did not expect? It finds out before you print.
 
-![A drawer with 0.791 mm of play fails, then the fixed drawer slides in and passes](docs/images/opener.gif)
-
-You change the part in CAD; print-engineer checks it again. Play = how far the closed drawer can move.
+![Five steps: a typed request, the drawn parts, a passing check, the box turned its best way up for printing, then the build guide pictures](docs/images/process.gif)
 
 ## What you get
 
@@ -132,6 +131,10 @@ By hand instead: write the [4 files](#describing-your-own-assembly) yourself, th
 
 ### Fit at printed size
 
+![A drawer with 0.791 mm of play fails, then the fixed drawer slides in and passes](docs/images/opener.gif)
+
+You change the part in CAD; print-engineer checks it again. Play = how far the closed drawer can move.
+
 ![A box and its sliding lid cut across: the lid overlaps the wall and fails, then has a clear gap and passes](docs/images/fit.gif)
 
 A sliding lid on a box (the openscad-box example). Every joint is measured with the printer's error added and removed.
@@ -176,6 +179,8 @@ The fit values are per-side gaps from the table. If a print still comes out tigh
 
 ![A pin lifts out of its hole when nothing holds it; with the part above glued on, it stays put](docs/images/hold.gif)
 
+![A drawer unit goes together in four steps: torso, feet, lids, then the drawer slides in](docs/images/wayin.gif)
+
 Every part is pushed in six directions, at the last step and with covers removed.
 A part whose `motion` entry says `"removable": true` must be able to leave: it slides past its declared travel and on clear of the fixed body (a NOTE row; other moving parts in the way are not checked); it must stop within 1 mm in the closing direction.
 
@@ -192,6 +197,8 @@ Why: a bag holder printed with no supports turned to spaghetti. Its closed end w
 Bought parts: a board, servo or plug has a size with a named source, and printed parts leave space for the plug.
 
 ### Best way to slice
+
+![Bars showing print time for each way of slicing the box that passed, fastest first, with the chosen one in orange](docs/images/sweep.png)
 
 `print-engineer slice-sweep <folder>` slices each part in up to 4 ways up: the `up` in `print.json`, then each of the
 3 biggest flat faces turned down. Each way up is sliced with no supports, tree supports and normal supports. A row
@@ -235,6 +242,8 @@ that write its reports. Use separate design folders when running simultaneously.
 Use the stages in `sweep.md` to review each part's selected supports before inspecting the projects in OrcaSlicer.
 
 ## Ready-made clips, pins and dovetails to add to your design
+
+![Four ready-made parts, each in two pieces: catch, cable channel, glue key and pivot](docs/images/library.png)
 
 The parts are Python functions in `print_engineer/parts/`, built with manifold3d. Each `build(params)` returns the
 solids and the `mates.json` and `assembly.json` rows that check them. To export one as STL from any CAD workflow:

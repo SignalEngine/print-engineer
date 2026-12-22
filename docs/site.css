@@ -1,0 +1,35 @@
+@font-face { font-family: "Space Grotesk"; src: url("fonts/SpaceGrotesk.ttf"); font-weight: 300 700; font-display: swap; }
+@font-face { font-family: "Plex Mono"; src: url("fonts/IBMPlexMono-Medium.ttf"); font-weight: 500; font-display: swap; }
+:root { --page: #f7f7f5; --text: #141414; --link: #c43c0a; }
+@media (prefers-color-scheme: dark) { :root { --page: #121212; --text: #eeeeee; --link: #ff5419; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--text); font: 17px/1.55 "Space Grotesk", system-ui, sans-serif; }
+main, footer { max-width: 1200px; margin: 0 auto; padding: 0 max(5vw, 16px); }
+h1 { font-size: clamp(2rem, 5vw, 3.2rem); line-height: 1.1; margin: 0 0 16px; }
+h2 { font-size: 1.7rem; line-height: 1.2; margin: 0 0 12px; }
+section { padding: 40px 0; }
+a { color: var(--link); }
+img { max-width: 100%; height: auto; display: block; }
+pre, code, .names, figcaption { font-family: "Plex Mono", ui-monospace, monospace; font-weight: 500; }
+:focus-visible { outline: 3px solid var(--link); outline-offset: 3px; }
+.hero, .feature { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px; align-items: center; }
+.install { background: #141414; color: #eeeeee; padding: 16px; border-radius: 12px; }
+.install pre { margin: 0 0 12px; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+button, .button { display: inline-flex; align-items: center; min-height: 44px; padding: 0 20px; border: 0; border-radius: 8px;
+  background: #c43c0a; color: #ffffff; font: inherit; text-decoration: none; cursor: pointer; }
+model-viewer { display: block; width: 100%; height: 440px; background: #f7f7f5; color: #141414; border-radius: 12px; }
+model-viewer:defined > p { display: none; }
+.card { background: #f7f7f5; border-radius: 12px; padding: 12px; }
+.card img { margin: 0 auto; }
+.pictures { display: grid; gap: 16px; }
+.feature:nth-of-type(even) .pictures { order: -1; }
+.names { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 24px; padding: 0; list-style-position: inside; }
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.pair figure { margin: 0; }
+footer { padding-top: 24px; padding-bottom: 40px; }
+footer a, .anchor { display: inline-block; padding: 10px 0; }
+@media (max-width: 760px) {
+  .hero, .feature { grid-template-columns: minmax(0, 1fr); }
+  .feature:nth-of-type(even) .pictures { order: 0; }
+  model-viewer { height: 320px; }
+}

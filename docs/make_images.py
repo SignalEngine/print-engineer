@@ -2,9 +2,11 @@
 import json
 import math
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
+import textwrap
 from pathlib import Path
 
 import numpy as np
@@ -12,7 +14,8 @@ import trimesh
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from print_engineer import check, render  # noqa: E402
+from print_engineer import check, render, view  # noqa: E402
+from print_engineer.parts import cable_channel, catch, glue_key, pivot  # noqa: E402
 
 try:
     from PIL import Image, ImageDraw, ImageFont
@@ -23,11 +26,32 @@ except ImportError:
 EXAMPLES = {"drawer-rattle": ("drawer.stl", (-0.6, -1.0, -0.6), {"drawer.stl": (0, 20, 0)}),
             "falls-apart": ("pin.stl", (-0.7, 1.0, -0.5), {"pin.stl": (0, 0, 9), "part.stl": (0, 0, 18)}),
             "openscad-box": ("lid.stl", (-0.7, 1.0, -0.9), {"lid.stl": (0, -20, 0)})}
-GIFS = ["opener.gif", "fit.gif", "hold.gif", "supports.gif"]
+GIFS = ["opener.gif", "fit.gif", "hold.gif", "supports.gif", "process.gif", "wayin.gif"]
 FPS = 12
 SIZE = (720, 450)               # whole GIF frame; the bottom BAND pixels hold the label
 BAND = 56
 MAX_BYTES = 2_000_000
+# style tokens
+BG = (0.97, 0.97, 0.96)         # #f7f7f5
+BG_PIXEL = (247, 247, 245)
+LIGHT = 2.2                     # f3d light intensity: at 1.0 the orange reads brown
+GREY = (0.82, 0.83, 0.85, 1.0)  # parts not being checked
+ORANGE = (1.0, 0.33, 0.10, 1.0)  # the part being checked, when it passes
+RED = (0.84, 0.15, 0.12, 1.0)   # the part being checked, when it fails
+INK = (20, 20, 20)
+PILLS = {"PASS": ((20, 92, 52), (220, 239, 227)), "FAIL": ((138, 35, 0), (255, 228, 217))}   # text, fill
+FONTS = ROOT / "docs" / "fonts"
+REQUEST = ROOT / "examples" / "from-a-request"
+
+
+def mono(size):
+    return ImageFont.truetype(str(FONTS / "IBMPlexMono-Medium.ttf"), size)
+
+
+def heading(size):
+    font = ImageFont.truetype(str(FONTS / "SpaceGrotesk.ttf"), size)
+    font.set_variation_by_name("Bold")
+    return font
 
 
 def failing(folder):
@@ -42,8 +66,8 @@ def shot(folder, png, direction, apart, subject, red=(), size=(1200, 900)):
     for path in sorted(folder.glob("*.stl")):
         mesh = trimesh.load(path, force="mesh")
         mesh.apply_translation(apart.get(path.name, (0, 0, 0)))
-        parts.append((mesh, render.RED if path.name in red else render.BLUE if path.name == subject else render.GREY))
-    render.picture(parts, png, direction, size)
+        parts.append((mesh, RED if path.name in red else ORANGE if path.name == subject else GREY))
+    render.picture(parts, png, direction, size, BG, LIGHT)
 
 
 # ---- GIFs: every number on a label comes from check.run or the saved orient output, never typed
@@ -62,29 +86,46 @@ def joint(folder, part):
     return next(c for c in check.run(str(folder))["checks"] if c["name"].split("~")[1] == part)
 
 
-def camera(meshes, direction):
+def camera(meshes, direction, back=0.8):
     """A fixed eye and focus that frame all `meshes` from `direction` (f3d's 30 degree view)."""
     bounds = np.vstack([m.bounds for m in meshes])
     low, high = bounds.min(axis=0), bounds.max(axis=0)
     focus = (low + high) / 2
     radius = np.linalg.norm(high - low) / 2
     d = np.asarray(direction, float) / np.linalg.norm(direction)
-    eye = focus - d * radius / math.sin(math.radians(15)) * 0.8       # the sphere is loose around a box
+    eye = focus - d * radius / math.sin(math.radians(15)) * back      # the sphere is loose around a box
     return eye.round(3).tolist(), focus.round(3).tolist()
 
 
-def frame3d(parts, eye, focus, text, colour, work, name):
+def frame3d(parts, eye, focus, text, work, name):
     png = Path(work) / f"{name}.png"
-    render.picture_from(parts, png, eye, focus, (SIZE[0], SIZE[1] - BAND))
-    return with_band(Image.open(png).convert("RGB"), text, colour)
+    render.picture_from(parts, png, eye, focus, (SIZE[0], SIZE[1] - BAND), BG, LIGHT)
+    return with_band(Image.open(png).convert("RGB"), text)
 
 
-def with_band(picture, text, colour):
-    out = Image.new("RGB", SIZE, "white")
+def with_band(picture, text):
+    """The picture with its label below. A first word of PASS or FAIL is drawn as a coloured pill."""
+    out = Image.new("RGB", SIZE, BG_PIXEL)
     out.paste(picture, (0, 0))
-    if text:
-        font = ImageFont.load_default(size=22)
-        ImageDraw.Draw(out).text((SIZE[0] // 2, SIZE[1] - BAND // 2), text, fill=colour, font=font, anchor="mm")
+    if not text:
+        return out
+    draw = ImageDraw.Draw(out)
+    status, _, rest = text.partition(" ")
+    if status not in PILLS:
+        status, rest = "", text
+    for size in range(22, 9, -1):               # the largest size at which the whole label fits
+        bold, plain = heading(size), mono(size)
+        pill = draw.textlength(status, font=bold) + 20 if status else 0
+        gap = 10 if status else 0
+        width = pill + gap + draw.textlength(rest, font=plain)
+        if width <= SIZE[0] - 16:
+            break
+    x, y = (SIZE[0] - width) / 2, SIZE[1] - BAND // 2
+    if status:
+        colour, fill = PILLS[status]
+        draw.rounded_rectangle([x, y - 17, x + pill, y + 17], radius=10, fill=fill)
+        draw.text((x + pill / 2, y), status, fill=colour, font=bold, anchor="mm")
+    draw.text((x + pill + gap, y), rest, fill=INK, font=plain, anchor="lm")
     return out
 
 
@@ -109,14 +150,14 @@ def opener(work):
     eye, focus = camera([*meshes[0].values(), out_pos], direction)
 
     def scene(i, t, colour):
-        return [(m.copy().apply_translation(axis * t) if n == subject else m, colour if n == subject else render.GREY)
+        return [(m.copy().apply_translation(axis * t) if n == subject else m, colour if n == subject else GREY)
                 for n, m in meshes[i].items()]
 
     fail, ok = label(rows[0], "play"), label(rows[1], "play")
-    frames = [frame3d(scene(0, 0, render.RED), eye, focus, fail, ink("FAIL"), work, "o0")] * 24
-    frames += [frame3d(scene(0, (k + 1) / 12, render.RED), eye, focus, fail, ink("FAIL"), work, f"out{k}") for k in range(12)]
-    frames += [frame3d(scene(1, 1 - (k + 1) / 12, render.RED), eye, focus, "", None, work, f"in{k}") for k in range(11)]
-    frames += [frame3d(scene(1, 0, render.BLUE), eye, focus, ok, ink("PASS"), work, "o1")] * 31
+    frames = [frame3d(scene(0, 0, RED), eye, focus, fail, work, "o0")] * 24
+    frames += [frame3d(scene(0, (k + 1) / 12, RED), eye, focus, fail, work, f"out{k}") for k in range(12)]
+    frames += [frame3d(scene(1, 1 - (k + 1) / 12, ORANGE), eye, focus, "", work, f"in{k}") for k in range(11)]
+    frames += [frame3d(scene(1, 0, ORANGE), eye, focus, ok, work, "o1")] * 31
     return frames
 
 
@@ -164,21 +205,21 @@ def fit(work):
                 continue
             canvas.polygon([(origin[0] + x * scale, origin[1] - z * scale) for x, z in p.exterior.coords], fill=fill)
 
-    def picture(tight, text, status):
+    def picture(tight, text):
         shown = moved((10 * tight - real) / rate)
-        image = Image.new("RGB", (SIZE[0], SIZE[1] - BAND), "white")
+        image = Image.new("RGB", (SIZE[0], SIZE[1] - BAND), BG_PIXEL)
         canvas = ImageDraw.Draw(image)
-        draw(shown, canvas, tuple(round(c * 255) for c in render.GREY[:3]))
-        draw(lid, canvas, ink("FAIL" if tight < 0 else "PASS"))
+        draw(shown, canvas, tuple(round(c * 255) for c in GREY[:3]))
+        draw(lid, canvas, tuple(round(c * 255) for c in (RED if tight < 0 else ORANGE)[:3]))
         draw(lid.intersection(shown), canvas, (120, 10, 10))
-        font = ImageFont.load_default(size=18)
+        font = mono(16)
         canvas.text((SIZE[0] - 12, 12), "+x side gap drawn 10x wide", fill=(90, 90, 90), font=font, anchor="ra")
-        return with_band(image, text, ink(status) if status else None)
+        return with_band(image, text)
 
     t0, t1 = rows[0]["tight"], rows[1]["tight"]
-    frames = [picture(t0, label(rows[0]), rows[0]["status"])] * 24
-    frames += [picture(t0 + (t1 - t0) * (k + 1) / 12, "", None) for k in range(11)]
-    frames += [picture(t1, label(rows[1]), rows[1]["status"])] * 43
+    frames = [picture(t0, label(rows[0]))] * 24
+    frames += [picture(t0 + (t1 - t0) * (k + 1) / 12, "") for k in range(11)]
+    frames += [picture(t1, label(rows[1]))] * 43
     return frames
 
 
@@ -188,7 +229,7 @@ def arrows(image, direction, status):
     right = np.cross(d, [0, 0, 1])
     right /= np.linalg.norm(right)
     up = np.cross(right, d)
-    canvas, font = ImageDraw.Draw(image), ImageFont.load_default(size=16)
+    canvas, font = ImageDraw.Draw(image), mono(14)
     centre = np.array([80.0, 90.0])
     for name, ok in status.items():
         axis = np.eye(3)["xyz".index(name[1])] * (1 if name[0] == "+" else -1)
@@ -220,14 +261,14 @@ def hold(work):
     lift = np.eye(3)["xyz".index(way[1])] * (1 if way[0] == "+" else -1) * (pin.extents.max() + 4)
     drop = np.array([0, 0, meshes[1]["part.stl"].extents[2] + 4])
     eye, focus = camera([*meshes[1].values(), pin.copy().apply_translation(lift),
-                         meshes[1]["part.stl"].copy().apply_translation(drop)], direction)
-    see_through = render.GREY[:3] + (0.35,)
+                         meshes[1]["part.stl"].copy().apply_translation(drop)], direction, 1.1)
+    see_through = GREY[:3] + (0.35,)
 
     def scene(i, pin_move, part_move=0.0):
         out = []
         for n, m in meshes[i].items():
             if n == subject:
-                out.append((m.copy().apply_translation(lift * pin_move), render.RED if i == 0 else render.BLUE))
+                out.append((m.copy().apply_translation(lift * pin_move), RED if i == 0 else ORANGE))
             else:
                 out.append((m.copy().apply_translation(drop * part_move) if n == "part.stl" else m, see_through))
         return out
@@ -237,7 +278,7 @@ def hold(work):
     status = [{r["direction"]: r["status"] == "PASS" for r in rs} for rs in rows]
 
     def frame(parts, text, state, key):
-        image = frame3d(parts, eye, focus, text, ink(state) if text else None, work, key)
+        image = frame3d(parts, eye, focus, text, work, key)
         return arrows(image, direction, status[0 if state == "FAIL" else 1]) if text else image
 
     frames = [frame(scene(0, min(1, k / 12)), fail_text, "FAIL", f"h{k}") for k in range(13)]
@@ -273,13 +314,219 @@ def supports(work):
     frames, shown = [], 0
     for k, ((up, result, blocks), mesh) in enumerate(zip(rows, poses)):
         last = k == len(rows) - 1
-        text = f"{up} {result} {blocks} support blocks" + (": best way up" if last else "")
-        image = frame3d([(bed, render.GREY), (mesh, render.RED if result == "FAIL" else render.BLUE)],
-                        eye, focus, text, ink(result), work, f"up{k}")
+        text = f"{result} {up} {blocks} support blocks" + (": best way up" if last else "")
+        image = frame3d([(bed, GREY), (mesh, RED if result == "FAIL" else ORANGE)],
+                        eye, focus, text, work, f"up{k}")
         count = round((k + 1) * 0.8 * FPS) - shown + (round(1.5 * FPS) if last else 0)
         frames += [image] * count
         shown += round((k + 1) * 0.8 * FPS) - shown
     return frames
+
+
+def on_bed(mesh, up):
+    """`mesh` turned so the vector `up` points to +z, centred, resting on z = 0."""
+    mesh = mesh.copy().apply_transform(trimesh.geometry.align_vectors(up, [0, 0, 1]))
+    centre = (mesh.bounds[0] + mesh.bounds[1]) / 2
+    return mesh.apply_translation([-centre[0], -centre[1], -mesh.bounds[0, 2]])
+
+
+def bed_for(meshes):
+    reach = max(np.abs(m.bounds[:, :2]).max() for m in meshes) + 6
+    return trimesh.creation.box([2 * reach, 2 * reach, 1.0]).apply_translation([0, 0, -0.5])
+
+
+def process(work):
+    """The five steps, about 1.5 s a card, each card cross-fading in over its first 4 frames."""
+    design = REQUEST / "design"
+    steps = sorted((design / "guide").glob("step-*.png"), key=lambda p: int(p.stem.split("-")[1]))
+    if not steps:
+        raise SystemExit(f"process.gif: no step-*.png in {design / 'guide'}")
+    top, height = 70, SIZE[1] - BAND - 70        # under the title, above the label
+
+    def card(title, body=None, text=""):
+        image = Image.new("RGB", (SIZE[0], SIZE[1] - BAND), BG_PIXEL)
+        if body:
+            image.paste(body, ((SIZE[0] - body.width) // 2, top + (height - body.height) // 2))
+        ImageDraw.Draw(image).text((24, 24), title, fill=INK, font=heading(30), anchor="la")
+        return with_band(image, text)
+
+    def scene(name, parts, eye, focus):
+        png = Path(work) / f"{name}.png"
+        render.picture_from(parts, png, eye, focus, (SIZE[0], height), BG, LIGHT)
+        return Image.open(png).convert("RGB")
+
+    lines = (REQUEST / "request.txt").read_text(encoding="utf-8").split("\n\n")[0].splitlines()
+    wrapped = "\n".join("\n".join(textwrap.wrap(line, 52)) for line in lines)
+    words = Image.new("RGB", (SIZE[0] - 48, height), BG_PIXEL)
+    ImageDraw.Draw(words).multiline_text((0, 8), wrapped, fill=INK, font=mono(20), spacing=10)
+
+    meshes = load(design)
+    eye, focus = camera(list(meshes.values()), (-0.7, 1.0, -0.5), 1.1)
+    assembled = scene("assembled", [(m, GREY) for m in meshes.values()], eye, focus)
+
+    result = check.run(str(design))
+    bad = ([c["name"].split("~")[1] for c in result["checks"] if c["status"] != "PASS"]
+           + [r["part"] for r in result["hold"] if r["status"] != "PASS"])
+    verdict = f"FAIL {bad[0]}" if bad else "PASS fit, hold, way in"
+
+    saved = json.loads((design / "sweep.json").read_text(encoding="utf-8"))["parts"]["box.stl"]
+    best = saved["rows"][saved["winner"]]
+    way = next(o["name"] for o in saved["orientations"] if o["up"] == best["up"])
+    box = on_bed(meshes["box.stl"], best["up"])
+    bed = bed_for([box])
+    printed = scene("printed", [(bed, GREY), (box, ORANGE)], *camera([box, bed], (-0.7, 1.0, -0.8), 1.1))
+    print_text = f"best way up: {way} · supports {best['supports']} · {best['hours']} h · {best['grams']} g"
+
+    def fitted(path):
+        image = Image.open(path).convert("RGBA")
+        image.thumbnail((SIZE[0] - 48, height))
+        white = Image.alpha_composite(Image.new("RGBA", image.size, "white"), image)
+        mask = Image.new("L", image.size, 0)
+        ImageDraw.Draw(mask).rounded_rectangle([0, 0, image.width - 1, image.height - 1], radius=12, fill=255)
+        flat = Image.new("RGB", image.size, BG_PIXEL)
+        flat.paste(white, (0, 0), mask)
+        return flat
+
+    cards = [[card("1 Describe it", words)] * 18,
+             [card("2 Draw it", assembled)] * 18,
+             [card("3 Check it", assembled, verdict)] * 18,
+             [card("4 Print it", printed, print_text)] * 18,
+             [image for path in steps for image in [card("5 Build it", fitted(path))] * 6]]
+    frames = []
+    for shown in cards:
+        if frames:
+            shown = [Image.blend(frames[-1], shown[0], (k + 1) / 5) for k in range(4)] + shown[4:]
+        frames += shown
+    return frames
+
+
+def wayin(work):
+    """The fixed drawer unit goes together: each step's parts slide in (orange), then stay (grey)."""
+    folder = ROOT / "examples" / "drawer-rattle" / "after"
+    assembly = json.loads((folder / "assembly.json").read_text(encoding="utf-8"))
+    meshes = load(folder)
+    steps = [[a if isinstance(a, str) else a["part"] for a in step["add"]] for step in assembly["steps"]]
+
+    downs = {(a if isinstance(a, str) else a["part"]): step.get("down") for step in assembly["steps"] for a in step["add"]}
+
+    def start(name):
+        """Where the part comes from, relative to its place: back along its step's `down`, else out along its motion."""
+        down = downs.get(name)
+        if down:
+            return -np.eye(3)["xyz".index(down[1])] * (1 if down[0] == "+" else -1) * 40.0
+        motion = assembly.get("motion", {}).get(name)
+        if motion:
+            return np.eye(3)["xyz".index(motion["axis"])] * motion["travel"] * motion.get("sign", 1)
+        return np.array([0.0, 0.0, 40.0])
+
+    away = [meshes[n].copy().apply_translation(start(n)) for names in steps for n in names]
+    eye, focus = camera([*meshes.values(), *away], (-0.6, -1.0, -0.6), 1.1)
+    frames, placed_parts = [], []
+    for i, names in enumerate(steps):
+        text = f"step {i + 1}: {', '.join(names)}"
+        for k in range(10):
+            left = 1 - (k + 1) / 10
+            parts = [(meshes[n], GREY) for n in placed_parts]
+            parts += [(meshes[n].copy().apply_translation(start(n) * left), ORANGE) for n in names]
+            frames.append(frame3d(parts, eye, focus, text, work, f"w{i}-{k}"))
+        placed_parts += names
+    bad = [r["part"] for r in check.run(str(folder))["hold"] if r["status"] != "PASS"]
+    verdict = f"FAIL {bad[0]}" if bad else "PASS nothing falls out"
+    return frames + [frame3d([(meshes[n], GREY) for n in placed_parts], eye, focus, verdict, work, "w-end")] * 12
+
+
+def library(out, work):
+    """Four ready-made parts, two by two: first solid orange, the others pulled 8 mm along +x."""
+    size = (1200, 800)
+    image = Image.new("RGB", size, BG_PIXEL)
+    draw = ImageDraw.Draw(image)
+    for i, part in enumerate((catch, cable_channel, glue_key, pivot)):
+        name = part.__name__.rsplit(".", 1)[1]
+        parts = []
+        for k, solid in enumerate(part.build({})["solids"].values()):
+            parts.append((solid.copy().apply_translation((8 * k, 0, 0)), ORANGE if k == 0 else GREY))
+        png = Path(work) / f"{name}.png"
+        render.picture(parts, png, size=(600, 360), bg=BG, light=LIGHT)
+        x, y = 600 * (i % 2), 400 * (i // 2)
+        image.paste(Image.open(png).convert("RGB"), (x, y))
+        draw.text((x + 300, y + 378), name, fill=INK, font=mono(22), anchor="mm")
+    image.save(out / "library.png")
+
+
+def sweep(out):
+    """The saved slice sweep as bars, fastest first: only the ways that passed, the winner orange."""
+    saved = json.loads((REQUEST / "design" / "sweep.json").read_text(encoding="utf-8"))["parts"]["box.stl"]
+
+    def key(row):
+        return json.dumps(row["up"]), row["supports"], row["infill"]
+
+    best = key(saved["rows"][saved["winner"]])
+    rows = {key(r): r for r in saved["rows"] + saved["infill_rows"] if r["status"] == "PASS"}
+    shown = sorted(rows.values(), key=lambda r: r["hours"])[:8]
+    if best not in map(key, shown):
+        shown = sorted([*shown[:7], rows[best]], key=lambda r: r["hours"])
+    image = Image.new("RGB", (1200, 700), BG_PIXEL)
+    draw = ImageDraw.Draw(image)
+    draw.text((40, 36), "Best way to slice: box.stl", fill=INK, font=heading(38), anchor="la")
+    longest = max(r["hours"] for r in shown)
+    for i, row in enumerate(shown):
+        y = 108 + 72 * i
+        way = next(o["name"] for o in saved["orientations"] if o["up"] == row["up"])
+        text = f"{way} · supports {row['supports']} · infill {row['infill']}% · {row['hours']} h · {row['grams']} g"
+        draw.text((40, y), text, fill=INK, font=mono(20), anchor="la")
+        colour = ORANGE if key(row) == best else GREY
+        draw.rounded_rectangle([40, y + 30, 40 + 1120 * row["hours"] / longest, y + 52], radius=6,
+                               fill=tuple(round(c * 255) for c in colour[:3]))
+    image.save(out / "sweep.png")
+
+
+def first_frame(source, target):
+    with Image.open(source) as animation:
+        animation.convert("RGB").save(target, optimize=True)
+
+
+def colour(glb, subject):
+    """Gives each mesh of a `view` model a token colour (`view` writes none): `subject` orange, the rest grey.
+    Only the JSON chunk changes, so the animations stay as they are."""
+    data = glb.read_bytes()
+    size = struct.unpack_from("<I", data, 12)[0]
+    doc = json.loads(data[20:20 + size])
+
+    def linear(c):                                      # glTF colours are linear, the tokens are sRGB
+        return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+
+    doc["materials"] = [{"pbrMetallicRoughness": {"baseColorFactor": [*map(linear, token[:3]), 1.0],
+                                                  "metallicFactor": 0.0, "roughnessFactor": 0.6}}
+                        for token in (GREY, ORANGE)]
+    if subject not in [m["name"] for m in doc["meshes"]]:
+        raise SystemExit(f"{glb.name}: no mesh named {subject}")
+    for mesh in doc["meshes"]:
+        for primitive in mesh["primitives"]:
+            primitive["material"] = int(mesh["name"] == subject)
+    text = json.dumps(doc, separators=(",", ":")).encode()
+    text += b" " * (-len(text) % 4)
+    rest = data[20 + size:]
+    glb.write_bytes(struct.pack("<4sII", b"glTF", 2, 20 + len(text) + len(rest))
+                    + struct.pack("<I4s", len(text), b"JSON") + text + rest)
+
+
+def site(out):
+    """What docs/index.html shows: the 3D model, the guide animation and a still for every GIF."""
+    folder = ROOT / "docs" / "site"
+    folder.mkdir(exist_ok=True)
+    example = ROOT / "examples" / "drawer-rattle" / "after"
+    with tempfile.TemporaryDirectory() as work:
+        copy = Path(work) / "after"
+        shutil.copytree(example, copy)
+        code = view.main(str(copy))           # 2 can mean only "no viewer link", with view.glb written
+        if not (copy / "view.glb").exists():
+            raise SystemExit(f"print-engineer view wrote no view.glb (exit {code})")
+        shutil.copyfile(copy / "view.glb", folder / "drawer.glb")
+    colour(folder / "drawer.glb", EXAMPLES["drawer-rattle"][0])
+    shutil.copyfile(example / "guide" / "assembly.gif", folder / "guide.gif")
+    for name in GIFS:
+        first_frame(out / name, out / f"{name[:-4]}-still.png")
+    first_frame(folder / "guide.gif", folder / "guide-still.png")
 
 
 def gif(frames, path, ffmpeg):
@@ -314,8 +561,11 @@ def main():
             folder = ROOT / "examples" / name / design
             shot(folder, out / f"{name}-{design}.png", direction, apart, subject, failing(folder))
     with tempfile.TemporaryDirectory() as work:
-        for name, make in zip(GIFS, (opener, fit, hold, supports)):
+        for name, make in zip(GIFS, (opener, fit, hold, supports, process, wayin), strict=True):
             gif(make(work), out / name, shutil.which("ffmpeg"))
+        library(out, work)
+    sweep(out)
+    site(out)
     return 0
 
 
