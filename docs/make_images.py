@@ -1,4 +1,5 @@
 """Remakes every picture in docs/images from the examples. Needs f3d, ffmpeg and Pillow. Run:  python docs/make_images.py"""
+import html
 import json
 import math
 import shutil
@@ -336,7 +337,7 @@ def bed_for(meshes):
 
 
 def process(work):
-    """The five steps, about 1.5 s a card, each card cross-fading in over its first 4 frames."""
+    """The five steps, about 1.5 s a card, each a hard cut so step titles never overlap."""
     design = REQUEST / "design"
     steps = sorted((design / "guide").glob("step-*.png"), key=lambda p: int(p.stem.split("-")[1]))
     if not steps:
@@ -394,8 +395,6 @@ def process(work):
              [image for path in steps for image in [card("5 Build it", fitted(path))] * 6]]
     frames = []
     for shown in cards:
-        if frames:
-            shown = [Image.blend(frames[-1], shown[0], (k + 1) / 5) for k in range(4)] + shown[4:]
         frames += shown
     return frames
 
@@ -446,15 +445,15 @@ def library(out, work):
         for k, solid in enumerate(part.build({})["solids"].values()):
             parts.append((solid.copy().apply_translation((8 * k, 0, 0)), ORANGE if k == 0 else GREY))
         png = Path(work) / f"{name}.png"
-        render.picture(parts, png, size=(600, 360), bg=BG, light=LIGHT)
+        render.picture(parts, png, size=(600, 336), bg=BG, light=LIGHT)
         x, y = 600 * (i % 2), 400 * (i // 2)
         image.paste(Image.open(png).convert("RGB"), (x, y))
-        draw.text((x + 300, y + 378), name, fill=INK, font=mono(22), anchor="mm")
+        draw.text((x + 300, y + 370), name, fill=INK, font=mono(44), anchor="mm")
     image.save(out / "library.png")
 
 
-def sweep(out):
-    """The saved slice sweep as bars, fastest first: only the ways that passed, the winner orange."""
+def sweep_rows():
+    """The saved slice sweep, fastest first: at most 8 ways that passed, always with the winner. Gives (rows, winner)."""
     saved = json.loads((REQUEST / "design" / "sweep.json").read_text(encoding="utf-8"))["parts"]["box.stl"]
 
     def key(row):
@@ -465,16 +464,22 @@ def sweep(out):
     shown = sorted(rows.values(), key=lambda r: r["hours"])[:8]
     if best not in map(key, shown):
         shown = sorted([*shown[:7], rows[best]], key=lambda r: r["hours"])
+    ways = {json.dumps(o["up"]): o["name"] for o in saved["orientations"]}
+    return [dict(r, way=ways[json.dumps(r["up"])], best=key(r) == best) for r in shown]
+
+
+def sweep(out):
+    """The saved slice sweep as bars, fastest first: only the ways that passed, the winner orange."""
+    shown = sweep_rows()
     image = Image.new("RGB", (1200, 700), BG_PIXEL)
     draw = ImageDraw.Draw(image)
     draw.text((40, 36), "Best way to slice: box.stl", fill=INK, font=heading(38), anchor="la")
     longest = max(r["hours"] for r in shown)
     for i, row in enumerate(shown):
         y = 108 + 72 * i
-        way = next(o["name"] for o in saved["orientations"] if o["up"] == row["up"])
-        text = f"{way} · supports {row['supports']} · infill {row['infill']}% · {row['hours']} h · {row['grams']} g"
+        text = f"{row['way']} · supports {row['supports']} · infill {row['infill']}% · {row['hours']} h · {row['grams']} g"
         draw.text((40, y), text, fill=INK, font=mono(20), anchor="la")
-        colour = ORANGE if key(row) == best else GREY
+        colour = ORANGE if row["best"] else GREY
         draw.rounded_rectangle([40, y + 30, 40 + 1120 * row["hours"] / longest, y + 52], radius=6,
                                fill=tuple(round(c * 255) for c in colour[:3]))
     image.save(out / "sweep.png")
@@ -527,6 +532,18 @@ def site(out):
     for name in GIFS:
         first_frame(out / name, out / f"{name[:-4]}-still.png")
     first_frame(folder / "guide.gif", folder / "guide-still.png")
+    page = ROOT / "docs" / "index.html"
+    rows = sweep_rows()
+    longest = max(r["hours"] for r in rows)
+    items = "".join(
+        f'<li{" class=best" if r["best"] else ""}><span>{html.escape(r["way"])}, supports {r["supports"]}, infill {r["infill"]}%</span>'
+        f'<b>{r["hours"]} h, {r["grams"]} g</b><i style="width:{100 * r["hours"] / longest:.0f}%"></i></li>' for r in rows)
+    text = page.read_text(encoding="utf-8")
+    start, end = "<!-- sweep rows: written by make_images.py -->", "<!-- /sweep rows -->"
+    if start not in text or end not in text:
+        raise SystemExit("docs/index.html has no sweep rows markers")
+    head, rest = text.split(start, 1)
+    page.write_text(head + start + f'<ol class="sweep">{items}</ol>' + end + rest.split(end, 1)[1], encoding="utf-8")
 
 
 def gif(frames, path, ffmpeg):

@@ -1,11 +1,11 @@
-@font-face { font-family: "Space Grotesk"; src: url("fonts/SpaceGrotesk.ttf"); font-weight: 300 700; font-display: swap; }
-@font-face { font-family: "Plex Mono"; src: url("fonts/IBMPlexMono-Medium.ttf"); font-weight: 500; font-display: swap; }
+@font-face { font-family: "Space Grotesk"; src: url("fonts/SpaceGrotesk.ttf"); font-weight: 300 700; font-display: optional; }
+@font-face { font-family: "Plex Mono"; src: url("fonts/IBMPlexMono-Medium.ttf"); font-weight: 500; font-display: optional; }
 :root { --page: #f7f7f5; --text: #141414; --link: #c43c0a; }
 @media (prefers-color-scheme: dark) { :root { --page: #121212; --text: #eeeeee; --link: #ff5419; } }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--page); color: var(--text); font: 17px/1.55 "Space Grotesk", system-ui, sans-serif; }
 main, footer { max-width: 1200px; margin: 0 auto; padding: 0 max(5vw, 16px); }
-h1 { font-size: clamp(2rem, 5vw, 3.2rem); line-height: 1.1; margin: 0 0 16px; }
+h1 { font-size: clamp(2rem, 5vw, 3.2rem); line-height: 1.1; margin: 0 0 16px; text-wrap: balance; }
 h2 { font-size: 1.7rem; line-height: 1.2; margin: 0 0 12px; }
 section { padding: 40px 0; }
 a { color: var(--link); }
@@ -13,14 +13,27 @@ img { max-width: 100%; height: auto; display: block; }
 pre, code, .names, figcaption { font-family: "Plex Mono", ui-monospace, monospace; font-weight: 500; }
 :focus-visible { outline: 3px solid var(--link); outline-offset: 3px; }
 .hero, .feature { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px; align-items: center; }
+.feature { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); align-items: start; }
+.feature > div:first-child { position: sticky; top: 32px; }
 .install { background: #141414; color: #eeeeee; padding: 16px; border-radius: 12px; }
-.install pre { margin: 0 0 12px; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.install { position: relative; min-width: 0; padding-top: 60px; }
+.install pre { margin: 0; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.install button { position: absolute; top: 8px; right: 8px; min-height: 44px; padding: 0 14px; background: transparent;
+  border: 1px solid #5a5a5a; color: #eeeeee; font-size: 14px; }
+.install button:focus-visible { outline-color: #ff5419; outline-offset: 2px; }
 button, .button { display: inline-flex; align-items: center; min-height: 44px; padding: 0 20px; border: 0; border-radius: 8px;
   background: #c43c0a; color: #ffffff; font: inherit; text-decoration: none; cursor: pointer; }
-model-viewer { display: block; width: 100%; height: 440px; background: #f7f7f5; color: #141414; border-radius: 12px; }
-model-viewer:defined > p { display: none; }
-.card { background: #f7f7f5; border-radius: 12px; padding: 12px; }
+model-viewer { display: block; width: 100%; height: 440px; min-width: 0; background: #f7f7f5; color: #141414; border-radius: 12px; }
+.card { display: block; background: #f7f7f5; color: #141414; border: 1px solid #e2e2de; border-radius: 12px; padding: 12px; }
+section > .card { max-width: 760px; }
 .card img { margin: 0 auto; }
+figure.card { margin: 0; }
+figure.card figcaption { font-size: 14px; margin: 4px 0 12px; }
+.sweep { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; font: 500 14px/1.4 "Plex Mono", ui-monospace, monospace; }
+.sweep li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; }
+.sweep i { grid-column: 1 / -1; height: 10px; border-radius: 5px; background: #d1d4d9; }
+.sweep .best i { background: #ff5419; }
+.sweep .best b { color: #c43c0a; }
 .pictures { display: grid; gap: 16px; }
 .feature:nth-of-type(even) .pictures { order: -1; }
 .names { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 24px; padding: 0; list-style-position: inside; }
@@ -31,5 +44,19 @@ footer a, .anchor { display: inline-block; padding: 10px 0; }
 @media (max-width: 760px) {
   .hero, .feature { grid-template-columns: minmax(0, 1fr); }
   .feature:nth-of-type(even) .pictures { order: 0; }
-  model-viewer { height: 320px; }
+  .feature > div:first-child { position: static; }
+  .card { border-left: 0; border-right: 0; }
+  .hero { gap: 0; }
+  .hero > div > p:last-child { margin-bottom: 0; }
+  model-viewer { height: 240px; order: -1; margin-bottom: 8px; }
+  .card { margin-left: calc(-1 * max(5vw, 16px)); margin-right: calc(-1 * max(5vw, 16px)); border-radius: 0; padding: 12px 0; }
+  figure.card { padding: 12px max(5vw, 16px); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .reveal { opacity: 0; transform: translateY(8px); transition: opacity 200ms ease-out, transform 200ms ease-out; }
+  .reveal.shown { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  model-viewer { opacity: 0; transition: opacity 200ms ease-out; }
+  model-viewer.loaded { opacity: 1; }
 }

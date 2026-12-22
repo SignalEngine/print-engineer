@@ -9,6 +9,8 @@
 <meta property="og:description" content="print-engineer checks that parts fit, hold, go together and print, then writes the build guide. Works with Claude, Codex or any CAD.">
 <meta property="og:image" content="https://signalengine.github.io/print-engineer/images/process-still.png">
 <link rel="icon" href="site/icon.svg">
+<link rel="preload" href="fonts/SpaceGrotesk.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="preload" href="fonts/IBMPlexMono-Medium.ttf" as="font" type="font/ttf" crossorigin>
 <link rel="stylesheet" href="site.css">
 <script type="module" src="https://cdn.jsdelivr.net/npm/@google/model-viewer@4.0.0/dist/model-viewer.min.js"></script>
 </head>
@@ -29,9 +31,8 @@ bash examples/drawer-rattle/run.sh</code></pre>
 <p>Needs Python 3.12+ and git. Install takes about 30 seconds.</p>
 <p><a class="button" href="https://github.com/SignalEngine/print-engineer">View on GitHub</a></p>
 </div>
-<model-viewer src="site/drawer.glb" camera-controls auto-rotate autoplay shadow-intensity="0.6" tone-mapping="neutral" exposure="0.8" camera-orbit="215deg 65deg auto"
+<model-viewer src="site/drawer.glb" camera-controls auto-rotate autoplay interaction-prompt="none" shadow-intensity="0.6" tone-mapping="neutral" exposure="0.8" camera-orbit="215deg 65deg auto"
   alt="3D model of the drawer unit example that you can turn">
-  <p>Your browser cannot show the 3D model.</p>
 </model-viewer>
 </section>
 <section>
@@ -71,7 +72,7 @@ bash examples/drawer-rattle/run.sh</code></pre>
 <section class="feature">
 <div><h2>Best way to slice</h2><p>Slices each part in up to 4 ways up. The winner has the least support material, then the shortest print.</p></div>
 <div class="pictures">
-<picture class="card"><img src="images/sweep.png" alt="Bars showing print time for each way of slicing the box that passed, with the chosen one in orange" loading="lazy"></picture>
+<figure class="card"><figcaption>Best way to slice: box.stl, fastest first. Orange is the one it picked.</figcaption><!-- sweep rows: written by make_images.py --><ol class="sweep"><li class=best><span>as print.json, supports none, infill 15%</span><b>1.32 h, 36.4 g</b><i style="width:49%"></i></li><li><span>as print.json, supports normal, infill 15%</span><b>1.33 h, 36.5 g</b><i style="width:49%"></i></li><li><span>as print.json, supports tree, infill 15%</span><b>1.36 h, 36.8 g</b><i style="width:51%"></i></li><li><span>as print.json, supports none, infill 25%</span><b>1.47 h, 38.4 g</b><i style="width:55%"></i></li><li><span>as print.json, supports none, infill 40%</span><b>1.64 h, 41.0 g</b><i style="width:61%"></i></li><li><span>flat face 2 down (3660.3 mm2), supports normal, infill 15%</span><b>2.07 h, 63.9 g</b><i style="width:77%"></i></li><li><span>flat face 3 down (2936.0 mm2), supports normal, infill 15%</span><b>2.18 h, 60.7 g</b><i style="width:81%"></i></li><li><span>flat face 3 down (2936.0 mm2), supports tree, infill 15%</span><b>2.69 h, 50.6 g</b><i style="width:100%"></i></li></ol><!-- /sweep rows --></figure>
 </div>
 </section>
 <section class="feature">
@@ -101,6 +102,16 @@ bash examples/drawer-rattle/run.sh</code></pre>
 <a href="https://github.com/SignalEngine/print-engineer">GitHub</a></p>
 </footer>
 <script>
+const model = document.querySelector("model-viewer");
+model.addEventListener("load", () => model.classList.add("loaded"));
+setTimeout(() => model.classList.add("loaded"), 3000);   // never leave it hidden if the model is slow
+const sections = document.querySelectorAll("main > section:not(.hero)");
+if ("IntersectionObserver" in window) {
+  const seen = new IntersectionObserver((entries) => entries.forEach((e) => {
+    if (e.isIntersecting) { e.target.classList.add("shown"); seen.unobserve(e.target); }
+  }), { rootMargin: "0px 0px -10% 0px" });
+  sections.forEach((s) => { s.classList.add("reveal"); seen.observe(s); });
+}
 document.getElementById("copy").addEventListener("click", async () => {
   const code = document.getElementById("install");
   try { await navigator.clipboard.writeText(code.textContent); }
