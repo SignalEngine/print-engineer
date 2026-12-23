@@ -3,122 +3,208 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>print-engineer: check your 3D-printed parts fit before you print</title>
-<meta name="description" content="print-engineer checks that parts fit, hold, go together and print, then writes the build guide. Works with Claude, Codex or any CAD.">
-<meta property="og:title" content="print-engineer: check your 3D-printed parts fit before you print">
-<meta property="og:description" content="print-engineer checks that parts fit, hold, go together and print, then writes the build guide. Works with Claude, Codex or any CAD.">
+<title>print-engineer: describe a part, get a 3D print that fits</title>
+<meta name="description" content="print-engineer is a free skill for Claude Code and Codex. It designs your part, checks every joint and slices it for your printer.">
+<meta property="og:title" content="print-engineer: describe a part, get a 3D print that fits">
+<meta property="og:description" content="print-engineer is a free skill for Claude Code and Codex. It designs your part, checks every joint and slices it for your printer.">
 <meta property="og:image" content="https://signalengine.github.io/print-engineer/images/process-still.png">
 <link rel="icon" href="site/icon.svg">
 <link rel="preload" href="fonts/SpaceGrotesk.ttf" as="font" type="font/ttf" crossorigin>
 <link rel="preload" href="fonts/IBMPlexMono-Medium.ttf" as="font" type="font/ttf" crossorigin>
 <link rel="stylesheet" href="site.css">
-<script type="module" src="https://cdn.jsdelivr.net/npm/@google/model-viewer@4.0.0/dist/model-viewer.min.js"></script>
+<script type="module" src="site.js"></script>
 </head>
 <body>
 <main>
-<section class="hero">
-<div>
-<h1>Check your 3D-printed parts fit before you print.</h1>
-<p>print-engineer checks that parts fit, hold, go together and print, then writes the build guide. Works with Claude, Codex or any CAD.</p>
+<header class="hero">
+<p class="mark">print-engineer</p>
+<div class="intro">
+<h1><span>Describe a part.</span> <span>Get a 3D print that fits.</span></h1>
+<p>print-engineer is a free skill for Claude Code and Codex. It designs your part, checks every joint and slices it for your printer.</p>
+<ul class="paths">
+<li>On Claude, it can check parts drawn by <a href="#versus">3D Builds</a>.</li>
+<li>On Codex, it does the whole job.</li>
+</ul>
 <div class="install">
-<pre><code id="install">git clone https://github.com/SignalEngine/print-engineer
-cd print-engineer
-./install.sh
-export PATH="$PWD/.venv/bin:$PATH"   # so print-engineer runs from any folder
-bash examples/drawer-rattle/run.sh</code></pre>
-<button type="button" id="copy">Copy</button>
+<div class="cmdbox"><pre><code class="cmd">git clone <span class="url"><span class="nb">https://</span><span class="nb">github.com/</span><wbr><span class="nb">SignalEngine/print-engineer</span></span> &amp;&amp;<wbr> cd <span class="nb">print-engineer</span> &amp;&amp;<wbr> <span class="nb">./install.sh</span></code></pre><button type="button" class="copy">Copy</button></div>
+<p class="send" hidden><button type="button" class="share">Send to my laptop</button><a class="button mail">Send to my laptop</a> <span class="sent" aria-live="polite"></span></p>
+<span class="copied sr" aria-live="polite"></span>
+<div class="more-actions">
+<details><summary>Next steps</summary><pre><code class="next">export PATH="$PWD/.venv/bin:$PATH"
+bash examples/drawer-rattle/run.sh</code></pre></details>
 </div>
-<p>Needs Python 3.12+ and git. Install takes about 30 seconds.</p>
-<p><a class="button" href="https://github.com/SignalEngine/print-engineer">View on GitHub</a></p>
+<p class="needs"><span class="touch">Run this in a terminal on your laptop. </span>Needs Python 3.12+ and git. Tested on Linux. macOS is untested, Windows needs WSL. Slices for a Bambu Lab A1 unless you name another printer. Free for noncommercial use. <a href="#install">What you need</a></p>
 </div>
-<model-viewer src="site/drawer.glb" camera-controls auto-rotate autoplay interaction-prompt="none" shadow-intensity="0.6" tone-mapping="neutral" exposure="0.8" camera-orbit="215deg 65deg auto"
-  alt="3D model of the drawer unit example that you can turn">
-</model-viewer>
+<p class="gh"><a href="https://github.com/SignalEngine/print-engineer">View on GitHub</a></p>
+</div>
+<figure class="bench">
+<div class="slot" data-slot="hero" data-example="from-a-request">
+<picture><source media="(max-width: 700px)" srcset="site/hero-still-phone.png"><img class="still" src="site/hero-still.png" alt="3D model of a hinged box"></picture>
+<span class="loading">loading 3D…</span>
+<canvas role="img" aria-label="Seven example parts, each coming together from its pieces"></canvas>
+</div>
+<figcaption><!--k:hero_caption-->fig. 1 · Hinged box<!--/k--></figcaption>
+<div class="ticks" aria-hidden="true"></div>
+</figure>
+</header>
+
+<div class="story"><div class="deck">
+<section class="pin run" data-scene="run" data-motion="scene" aria-label="From one sentence to a sliced print"><div class="stage">
+<div class="progress" aria-hidden="true"><i></i></div>
+<div class="side">
+<ol class="beats">
+<li class="beat"><div class="say"><h3>Say what you want</h3><p>Tell Claude or Codex what you want. It asks a few questions, then gets to work.</p><span class="chip">"<!--k:quote-->a pin hinge box with a captive pin<!--/k-->"</span></div>
+<ul class="lines"><li class="me"><code><!--k:req0-->I'd like to 3D print this: a pin hinge box with a captive pin. Please design it and get it ready to print.<!--/k--></code></li><li class="me"><code><!--k:req1-->It holds small jewellery and sits on a shelf. About 80 x 60 x 40 mm on the outside. Print it in PLA. The pin must not fall out on its own. I have 1.75 mm filament I can cut for pins. Use glue if two parts must be fixed together. Go with the one you recommend. If you don't recommend one, take the first.<!--/k--></code></li></ul></li>
+<li class="beat"><div class="say"><h3>It draws it in CAD</h3><p>Real build123d code. <!--k:parts_n-->4<!--/k--> parts: box, lid, pin and a glued end plug.</p><span class="chip">design.py → <!--k:parts_n-->4<!--/k--> STL files</span></div>
+<ul class="lines"></ul></li>
+<li class="beat"><div class="say"><h3>Every fit at printed size</h3><p>Each joint gets the gap your printer needs. The hinge pin has <!--k:gap-->0.3<!--/k--> mm per side.</p><span class="chip">pin in box: <!--k:gap-->0.3<!--/k--> mm gap</span></div>
+<ul class="lines"><!--k:li_fit_pin_box--><li class="pass" title="PASS pin.stl~box.stl rotate/PLA gap=0.3 tight=0.2 loose=0.4 limits=[0.05, 0.45] (FDM mechanism rules: printed shaft in hole 0.25-0.3 per side)"><code><b class="badge">PASS</b><span class="short">pin and box · turning fit · 0.3 mm gap</span></code><small>0.3 mm gap: turns freely, no wobble</small><details><summary>full check line</summary><code>PASS pin.stl~box.stl rotate/PLA gap=0.3 tight=0.2 loose=0.4 limits=[0.05, 0.45] (FDM mechanism rules: printed shaft in hole 0.25-0.3 per side)</code></details></li><!--/k--><!--k:li_fit_pin_lid--><li class="pass" title="PASS pin.stl~lid.stl rotate/PLA gap=0.3 tight=0.2 loose=0.4 limits=[0.05, 0.45] (FDM mechanism rules: printed shaft in hole 0.25-0.3 per side)"><code><b class="badge">PASS</b><span class="short">pin and lid · turning fit · 0.3 mm gap</span></code><small>0.3 mm gap: turns freely, no wobble</small><details><summary>full check line</summary><code>PASS pin.stl~lid.stl rotate/PLA gap=0.3 tight=0.2 loose=0.4 limits=[0.05, 0.45] (FDM mechanism rules: printed shaft in hole 0.25-0.3 per side)</code></details></li><!--/k--><!--k:li_fit_plug--><li class="pass" title="PASS plug.stl~box.stl glue/PLA gap=0.0 tight=0.05 loose=0.25 limits=[0.0, 0.3] (design value: glued joins 0.15 per side)"><code><b class="badge">PASS</b><span class="short">plug and box · glued joint · 0.0 mm gap</span></code><small>glued joint, no gap needed</small><details><summary>full check line</summary><code>PASS plug.stl~box.stl glue/PLA gap=0.0 tight=0.05 loose=0.25 limits=[0.0, 0.3] (design value: glued joins 0.15 per side)</code></details></li><!--/k--></ul></li>
+<li class="beat"><div class="say"><h3>It goes together, in order</h3><p>Each part has a clear way in. Nothing falls out with the cover off, in any of <!--k:dirs_n-->6<!--/k--> orientations.</p><span class="chip">all <!--k:hold_n-->27<!--/k--> fall-out checks pass</span></div>
+<ul class="lines"><!--k:li_run_summary--><li class="pass" title="PASS: 4/4 checks passed, 0/27 hold rows failed, 0/4 entry rows failed, 0/0 chains failed, 0/0 sweep rows failed"><code><b class="badge">PASS</b><span class="short">4/4 checks passed</span></code><small>nothing slides or falls out, also with the lid off. Each part has a straight way in, in build order</small><details><summary>full check line</summary><code>PASS: 4/4 checks passed, 0/27 hold rows failed, 0/4 entry rows failed, 0/0 chains failed, 0/0 sweep rows failed</code></details></li><!--/k--></ul></li>
+<li class="beat"><div class="say"><h3>The hinge really turns</h3><p>The lid swings on its pin.</p><span class="chip">lid rotates on pin</span></div>
+<ul class="lines"><!--k:li_fit_box_lid--><li class="pass" title="PASS box.stl~lid.stl rotate/PLA gap=0.3 tight=0.2 loose=0.4 limits=[0.05, 0.45] (FDM mechanism rules: printed shaft in hole 0.25-0.3 per side)"><code><b class="badge">PASS</b><span class="short">box and lid · turning fit · 0.3 mm gap</span></code><small>0.3 mm gap: turns freely, no wobble</small><details><summary>full check line</summary><code>PASS box.stl~lid.stl rotate/PLA gap=0.3 tight=0.2 loose=0.4 limits=[0.05, 0.45] (FDM mechanism rules: printed shaft in hole 0.25-0.3 per side)</code></details></li><!--/k--></ul></li>
+<li class="beat"><div class="say"><h3>Best way up on the bed</h3><p>Each part is laid on the side that needs the fewest supports. The lid prints upside down.</p><span class="chip">lid prints <!--k:lid_way-->upside down<!--/k--></span></div>
+<ul class="lines"></ul></li>
+<li class="beat"><div class="say"><h3>Sliced and ready to print</h3><p>Sliced in OrcaSlicer with your printer's profile, plus a step-by-step build guide.</p><span class="chip"><!--k:plates_n-->3<!--/k--> plates · guide.md</span></div>
+<ul class="lines"></ul></li>
+</ol>
+<ul class="log typed" aria-hidden="true"></ul>
+</div>
+<div class="slot" data-slot="run" data-example="from-a-request">
+<img class="still" src="images/process-still.png" alt="The hinge box, moving through each step as you scroll">
+<span class="loading">loading 3D…</span>
+<canvas role="img" aria-label="The hinge box, moving through each step as you scroll"></canvas><span class="callout" hidden>gap <!--k:gap-->0.3<!--/k--> mm</span>
+</div>
+</div></section>
+
+<section class="pin check" data-scene="fit" data-motion="scene"><div class="stage">
+<div class="side"><p class="lead">Mistakes it catches before you print</p><h2>Fit at printed size</h2><p>A printer never hits the CAD size exactly. Every joint is checked at the size it will really print.</p><ul class="log"><!--k:li_drawer_fail--><li class="fail" title="FAIL torso.stl~drawer.stl slide/PLA gap=0.3 tight=0.2 loose=0.791 limits=[0.05, 0.45] (FDM design rules: free sliding fit 0.25-0.3 per side) loosest along y - it moves more along y (0.691) than along x (0.3)"><code><b class="badge">FAIL</b><span class="short">body and drawer · sliding fit</span></code><small><b class="big">0.791 mm</b> loose: it rattles</small><details><summary>full check line</summary><code>FAIL torso.stl~drawer.stl slide/PLA gap=0.3 tight=0.2 loose=0.791 limits=[0.05, 0.45] (FDM design rules: free sliding fit 0.25-0.3 per side) loosest along y - it moves more along y (0.691) than along x (0.3)</code></details></li><!--/k--><!--k:li_drawer_pass--><li class="pass" title="PASS torso.stl~drawer.stl slide/PLA gap=0.07 tight=0.141 loose=0.4 limits=[0.05, 0.45] (FDM design rules: free sliding fit 0.25-0.3 per side)"><code><b class="badge">PASS</b><span class="short">body and drawer · sliding fit</span></code><small><b class="big">0.4 mm</b> loose at most: it slides</small><details><summary>full check line</summary><code>PASS torso.stl~drawer.stl slide/PLA gap=0.07 tight=0.141 loose=0.4 limits=[0.05, 0.45] (FDM design rules: free sliding fit 0.25-0.3 per side)</code></details></li><!--/k--></ul></div>
+<div class="slot" data-slot="fit" data-example="drawer-rattle">
+<img class="still" src="images/fit-still.png" alt="A drawer that rattles, then the fixed drawer that slides in">
+<span class="loading">loading 3D…</span>
+<canvas role="img" aria-label="A drawer that rattles, then the fixed drawer that slides in"></canvas><span class="callout" hidden></span>
+</div>
+</div></section>
+<section class="pin check" data-scene="hold" data-motion="scene"><div class="stage">
+<div class="side"><h2>Nothing falls out</h2><p>Checks no part can slide or fall out, also with the lid off.</p><ul class="log"><!--k:li_falls_fail--><li class="fail" title="FAIL hold step=covers_off pin.stl +z travel=None held_by=[] free for at least 3 mm"><code><b class="badge">FAIL</b><span class="short">pin · nothing holds it from above</span></code><small>the pin lifts out</small><details><summary>full check line</summary><code>FAIL hold step=covers_off pin.stl +z travel=None held_by=[] free for at least 3 mm</code></details></li><!--/k--><!--k:li_falls_pass--><li class="pass" title="PASS: 2/2 checks passed, 0/13 hold rows failed, 0/3 entry rows failed, 0/0 chains failed, 0/0 sweep rows failed"><code><b class="badge">PASS</b><span class="short">2/2 checks passed</span></code><small>nothing slides or falls out, also with the lid off</small><details><summary>full check line</summary><code>PASS: 2/2 checks passed, 0/13 hold rows failed, 0/3 entry rows failed, 0/0 chains failed, 0/0 sweep rows failed</code></details></li><!--/k--></ul></div>
+<div class="slot" data-slot="hold" data-example="falls-apart">
+<img class="still" src="images/hold-still.png" alt="A pin lifts out, then the part above holds it">
+<span class="loading">loading 3D…</span>
+<canvas role="img" aria-label="A pin lifts out, then the part above holds it"></canvas><span class="callout" hidden></span>
+</div>
+</div></section>
+<section class="pin check" data-scene="wayin" data-motion="scene"><div class="stage">
+<div class="side"><h2>A straight way in</h2><p>Checks every part has a straight way in, in build order.</p><ul class="log"><!--k:li_pocket_summary--><li class="pass" title="PASS: 2/2 checks passed, 0/13 hold rows failed, 0/3 entry rows failed, 0/0 chains failed, 0/0 sweep rows failed"><code><b class="badge">PASS</b><span class="short">2/2 checks passed</span></code><small>each part has a straight way in, in build order</small><details><summary>full check line</summary><code>PASS: 2/2 checks passed, 0/13 hold rows failed, 0/3 entry rows failed, 0/0 chains failed, 0/0 sweep rows failed</code></details></li><!--/k--></ul></div>
+<div class="slot" data-slot="wayin" data-example="shaped-pocket">
+<img class="still" src="images/wayin-still.png" alt="An insert goes down into its shaped pocket">
+<span class="loading">loading 3D…</span>
+<canvas role="img" aria-label="An insert goes down into its shaped pocket"></canvas>
+</div>
+</div></section>
+<section class="pin check" data-scene="up" data-motion="scene"><div class="stage">
+<div class="side"><h2>Best way up and real supports</h2><p>Finds the best way up for each part and counts real slicer supports.</p><ul class="log"><li class="pass"><small>best way up: <!--k:best_words-->upside down<!--/k-->, <!--k:best_n-->0<!--/k--> <!--k:best_unit-->supports<!--/k--> needed</small></li></ul><div class="bars"><p>supports needed</p><ol><!--k:bars--><li data-up="-z" data-result="PASS"><span>upside down</span><i style="--w:0.000"></i><b>0</b></li><li data-up="+y" data-result="PASS"><span>on its back</span><i style="--w:0.000"></i><b>0</b></li><li data-up="+z" data-result="FAIL"><span>top up</span><i style="--w:0.057"></i><b>4</b></li><li data-up="-y" data-result="FAIL"><span>on its front</span><i style="--w:0.400"></i><b>28</b></li><li data-up="+x" data-result="FAIL"><span>on its right side</span><i style="--w:1.000"></i><b>70</b></li><li data-up="-x" data-result="FAIL"><span>on its left side</span><i style="--w:1.000"></i><b>70</b></li><!--/k--></ol></div></div>
+<div class="slot" data-slot="up" data-example="openscad-box">
+<img class="still" src="images/supports-still.png" alt="A lid turned through its six ways up on the bed">
+<span class="loading">loading 3D…</span>
+<canvas role="img" aria-label="A lid turned through its six ways up on the bed"></canvas>
+</div>
+</div></section>
+
+<section class="pin check guide" data-scene="guide" data-motion="scene"><div class="stage">
+<div class="side"><h2>Build guide</h2><p>Writes an assembly guide with pictures and an animation, and opens a 3D viewer.</p></div>
+<div class="steps"><!--k:steps--><figure class="step"><img src="site/step-1.png" alt="Build guide step 1" loading="lazy"><figcaption title="box.stl: move it in toward -z">Box: goes in from above</figcaption></figure><figure class="step"><img src="site/step-2.png" alt="Build guide step 2" loading="lazy"><figcaption title="lid.stl: move it in toward -z">Lid: goes in from above</figcaption></figure><figure class="step"><img src="site/step-3.png" alt="Build guide step 3" loading="lazy"><figcaption title="pin.stl: move it in toward -x">Pin: slides in from the side</figcaption></figure><figure class="step"><img src="site/step-4.png" alt="Build guide step 4" loading="lazy"><figcaption title="plug.stl: move it in toward -x">Plug: slides in from the side</figcaption></figure><!--/k--></div>
+</div></section>
+<a class="skip" href="#get">Skip to install</a>
+</div></div>
+
+<section class="gallery reveal" aria-labelledby="gallery-title">
+<div class="gallery-head"><h2 id="gallery-title">Examples</h2>
+<p class="drag-hint">drag to spin</p>
+<div class="nav"><button type="button" data-dir="-1">Prev</button><button type="button" data-dir="1">Next</button></div></div>
+<ul class="strip" tabindex="0" aria-label="Examples, use the arrow keys to move"><!--k:cards--><li class="part-card"><div class="slot" data-slot="gallery" data-example="from-a-request"><img class="still" src="site/card-from-a-request.png" alt="3D parts of the Hinged box example" loading="lazy" width="680" height="440"><canvas role="img" aria-label="3D parts of the Hinged box example"></canvas></div><h3>Hinged box</h3><p class="say">I&#x27;d like to 3D print this: a pin hinge box with a captive pin. Please design it and get it ready to print.</p><p class="count">4 parts</p><p><a href="https://github.com/SignalEngine/print-engineer/tree/main/examples/from-a-request">See the files on GitHub</a><small>request, parts, check results</small></p></li><li class="part-card"><div class="slot" data-slot="gallery" data-example="drawer-rattle" data-caught="loose drawer caught"><img class="still" src="site/card-drawer-rattle.png" alt="3D parts of the Body with a sliding drawer example" loading="lazy" width="680" height="440"><canvas role="img" aria-label="3D parts of the Body with a sliding drawer example"></canvas></div><h3>Body with a sliding drawer</h3><p class="say">The check caught a rattling drawer. The fixed one slides without rattling.</p><p class="count">8 parts</p><p><a href="https://github.com/SignalEngine/print-engineer/tree/main/examples/drawer-rattle">See the files on GitHub</a><small>request, parts, check results</small></p></li><li class="part-card"><div class="slot" data-slot="gallery" data-example="falls-apart" data-caught="loose pin caught"><img class="still" src="site/card-falls-apart.png" alt="3D parts of the Part held by a pin example" loading="lazy" width="680" height="440"><canvas role="img" aria-label="3D parts of the Part held by a pin example"></canvas></div><h3>Part held by a pin</h3><p class="say">The check caught a pin that could lift out, before anything was printed.</p><p class="count">3 parts</p><p><a href="https://github.com/SignalEngine/print-engineer/tree/main/examples/falls-apart">See the files on GitHub</a><small>request, parts, check results</small></p></li><li class="part-card"><div class="slot" data-slot="gallery" data-example="openscad-box"><img class="still" src="site/card-openscad-box.png" alt="3D parts of the Sliding-lid box example" loading="lazy" width="680" height="440"><canvas role="img" aria-label="3D parts of the Sliding-lid box example"></canvas></div><h3>Sliding-lid box</h3><p class="say">Drawn in OpenSCAD. The checks read STL files, so your own CAD works too.</p><p class="count">2 parts</p><p><a href="https://github.com/SignalEngine/print-engineer/tree/main/examples/openscad-box">See the files on GitHub</a><small>request, parts, check results</small></p></li><li class="part-card"><div class="slot" data-slot="gallery" data-example="screwed-lid"><img class="still" src="site/card-screwed-lid.png" alt="3D parts of the Box with a screwed lid example" loading="lazy" width="680" height="440"><canvas role="img" aria-label="3D parts of the Box with a screwed lid example"></canvas></div><h3>Box with a screwed lid</h3><p class="say">A 60 x 40 x 25 mm PLA box with a flat lid.</p><p class="count">2 parts</p><p><a href="https://github.com/SignalEngine/print-engineer/tree/main/examples/screwed-lid">See the files on GitHub</a><small>request, parts, check results</small></p></li><li class="part-card"><div class="slot" data-slot="gallery" data-example="shaped-pocket"><img class="still" src="site/card-shaped-pocket.png" alt="3D parts of the Motor holder example" loading="lazy" width="680" height="440"><canvas role="img" aria-label="3D parts of the Motor holder example"></canvas></div><h3>Motor holder</h3><p class="say">A motor-like insert sits in a shaped pocket. A glued lid keeps it in.</p><p class="count">3 parts</p><p><a href="https://github.com/SignalEngine/print-engineer/tree/main/examples/shaped-pocket">See the files on GitHub</a><small>request, parts, check results</small></p></li><li class="part-card"><div class="slot" data-slot="gallery" data-example="fastener-strip"><img class="still" src="site/card-fastener-strip.png" alt="3D parts of the Screw test strip example" loading="lazy" width="680" height="440"><canvas role="img" aria-label="3D parts of the Screw test strip example"></canvas></div><h3>Screw test strip</h3><p class="say">Numbered holes. Print it once to see which size fits your screws.</p><p class="count">1 part</p><p><a href="https://github.com/SignalEngine/print-engineer/tree/main/examples/fastener-strip">See the files on GitHub</a><small>request, parts, check results</small></p></li><!--/k--></ul>
 </section>
-<section>
-<h2>How it works</h2>
-<picture class="card"><source media="(prefers-reduced-motion: reduce)" srcset="images/process-still.png"><img src="images/process.gif" alt="Five steps: a typed request, the drawn parts, a passing check, the box turned its best way up for printing, then the build guide pictures" loading="lazy"></picture>
-<ol class="names"><li>Describe it</li><li>Draw it</li><li>Check it</li><li>Print it</li><li>Build it</li></ol>
+
+<section id="versus" class="versus reveal">
+<h2>Tested against Claude's 3D Builds</h2>
+<p>3D Builds is Claude's own 3D design tool. We gave it and print-engineer the same requests. 3D Builds made the better dock. Our one judge picked print-engineer's phone stand, and only print-engineer kept its stand under the weight limit after a change.</p>
+<div class="pair">
+<figure><img src="site/dock-3d-builds.png" alt="Raspberry Pi dock by 3D Builds, lid open and drawer out" loading="lazy" width="589" height="664"><figcaption>3D Builds, first run: no clear faults</figcaption></figure>
+<figure><img src="site/dock-print-engineer.png" alt="Raspberry Pi dock by print-engineer, lid open and drawer out" loading="lazy" width="589" height="664"><figcaption>print-engineer, first run: the lid corners hit the body, and the drawer slot needs supports</figcaption></figure>
+</div>
+<table>
+<thead><tr><th scope="col">Test</th><th scope="col">3D Builds</th><th scope="col">print-engineer</th></tr></thead>
+<tbody>
+<tr><th scope="row">Raspberry Pi dock with a lid and a drawer<small>Clear faults in 15 checks, total of 2 runs each</small></th><td class="better"><!--k:vs_dock_3db-->1<!--/k--><small>better</small></td><td><!--k:vs_dock_pe-->4<!--/k--></td></tr>
+<tr><th scope="row">Octopus phone stand, looks<small>1 run each. One person, the owner of print-engineer, chose without knowing which was which</small></th><td>not picked</td><td class="better">picked<small>better</small></td></tr>
+<tr><th scope="row">Weight after a change to that stand<small>Limit 200 g, 1 run each</small></th><td><!--k:vs_g_3db-->207.7<!--/k--> g</td><td class="better"><!--k:vs_g_pe-->184.8<!--/k--> g<small>better</small></td></tr>
+<tr><th scope="row">Time for that change<small>1 run each</small></th><td class="better"><!--k:vs_t_3db-->2.3<!--/k--> min<small>better</small></td><td><!--k:vs_t_pe-->5.6<!--/k--> min</td></tr>
+<tr><th scope="row">3D viewer for giving feedback<small>The same person, who knew which was which</small></th><td class="better">picked<small>better</small></td><td>not picked</td></tr>
+</tbody>
+</table>
+<p>We also ran one dock with both: 3D Builds drew it and print-engineer checked it. It needs no supports and nothing is loose. Two small misses are left, so by our own rules it does not beat 3D Builds alone.</p>
+<p>These are small tests on Claude Sonnet 5.5. We ran them ourselves and printed nothing. We have not measured print-engineer on another AI yet.</p>
+<p><a class="anchor" href="https://github.com/SignalEngine/print-engineer/tree/main/docs/tests/3d-builds">See the requests, the 15 checks and the dock files</a></p>
 </section>
-<section>
+
+<section id="install" class="use reveal">
 <h2>Use it on your own part</h2>
+<div class="scratch">
+<p>Nothing drawn yet? Tell Claude Code or Codex:</p>
+<p class="quote"><!--k:request-->I'd like to 3D print this: a pin hinge box with a captive pin. Please design it and get it ready to print.<!--/k--></p>
+<p>You will see it ask a few questions, then write the part files, the checks and the slicer projects.</p>
+</div>
+<h3>Already have the STL files?</h3>
 <ol>
 <li>Export one STL per part from your CAD into one folder, with every part in its assembled position.</li>
-<li>Open a new terminal in that folder, set PATH with the clone's full path, then start <code>claude</code>.</li>
+<li>Open a new terminal in that folder. Run <code>export PATH="/path/to/print-engineer/.venv/bin:$PATH"</code>, with the real path to your download. Then start <code>claude</code>.</li>
 <li>Type "check my print assembly in this folder" and tell Claude the material.</li>
 </ol>
 <p><a class="anchor" href="https://github.com/SignalEngine/print-engineer#use-it-on-your-design">Read the full steps in the README</a></p>
+<h3>What you need</h3>
+<ul>
+<li>Python 3.12 or newer and git.</li>
+<li>Claude Code, or Codex. For Codex, also run: <code>mkdir -p ~/.codex/skills &amp;&amp; ln -sfn ~/.claude/skills/print-engineer ~/.codex/skills/print-engineer</code></li>
+<li>Linux is tested. macOS is untested. Windows is untested and needs WSL.</li>
+<li>OrcaSlicer is optional and free. Without it you get the fit and hold checks, but no support count, best way up or slicing.</li>
+<li>It slices for a Bambu Lab A1 with generic PLA unless you name another printer.</li>
+<li><a href="https://github.com/SignalEngine/print-engineer/blob/main/LICENSE">Free for any noncommercial use.</a></li>
+</ul>
 </section>
-<section class="feature">
-<div><h2>Fit at printed size</h2><p>Checks fit at printed size, not CAD size, for every joint.</p></div>
-<div class="pictures">
-<picture class="card"><source media="(prefers-reduced-motion: reduce)" srcset="images/fit-still.png"><img src="images/fit.gif" alt="A box and its sliding lid cut across: the lid overlaps the wall and fails, then has a clear gap and passes" loading="lazy"></picture>
-<picture class="card"><source media="(prefers-reduced-motion: reduce)" srcset="images/opener-still.png"><img src="images/opener.gif" alt="A drawer with 0.791 mm of play fails, then the fixed drawer slides in and passes" loading="lazy"></picture>
+
+<section class="parts reveal">
+<h2>Ready-made parts</h2><p>Clips, cable channels, glue keys and pivots, ready to add to your design.</p>
+<div class="lib">
+<img class="still" src="site/library.png" alt="Four ready-made parts, each in two pieces: clip, cable channel, glue key and pivot" loading="lazy">
+<ul><li><div class="slot" data-slot="gallery" data-example="library" data-set="catch"><canvas role="img" aria-label="3D model: Clip"></canvas></div><p>Clip</p></li><li><div class="slot" data-slot="gallery" data-example="library" data-set="cable_channel"><canvas role="img" aria-label="3D model: Cable channel"></canvas></div><p>Cable channel</p></li><li><div class="slot" data-slot="gallery" data-example="library" data-set="glue_key"><canvas role="img" aria-label="3D model: Glue key"></canvas></div><p>Glue key</p></li><li><div class="slot" data-slot="gallery" data-example="library" data-set="pivot"><canvas role="img" aria-label="3D model: Pivot"></canvas></div><p>Pivot</p></li></ul>
 </div>
 </section>
-<section class="feature">
-<div><h2>Nothing falls out</h2><p>Checks no part can slide or fall out, also with the covers off. Checks every part has a straight way in, in build order.</p></div>
-<div class="pictures">
-<picture class="card"><source media="(prefers-reduced-motion: reduce)" srcset="images/hold-still.png"><img src="images/hold.gif" alt="A pin lifts out of its hole when nothing holds it; with the part above glued on, it stays put" loading="lazy"></picture>
-<picture class="card"><source media="(prefers-reduced-motion: reduce)" srcset="images/wayin-still.png"><img src="images/wayin.gif" alt="A drawer unit goes together in four steps: torso, feet, lids, then the drawer slides in" loading="lazy"></picture>
-</div>
+
+<section class="slice reveal">
+<div><h2>Best way to slice</h2><p>Slices each part the way you set it and on its 3 biggest flat sides, with and without supports. It picks the one with the least support material, then the shortest print.</p><!-- sweep pick --><p class="winner"><b>1.32 h, 36.4 g</b>The pick for this box: best side down, no supports.</p><!-- /sweep pick --></div>
+<figure><figcaption>Best way to slice: box.stl, fastest first. Bars show print time. Orange is the one it picked.</figcaption><!-- sweep rows: written by make_images.py --><h3>Best side down</h3><ol class="sweep"><li class=best><span>No supports · 15% infill</span><b>1.32 h, 36.4 g</b><i style="width:49%"></i></li><li><span>Normal supports · 15% infill</span><b>1.33 h, 36.5 g</b><i style="width:49%"></i></li><li><span>Tree supports · 15% infill</span><b>1.36 h, 36.8 g</b><i style="width:51%"></i></li><li><span>No supports · 25% infill</span><b>1.47 h, 38.4 g</b><i style="width:55%"></i></li><li><span>No supports · 40% infill</span><b>1.64 h, 41.0 g</b><i style="width:61%"></i></li></ol><h3>Turned upside down</h3><ol class="sweep"><li><span>Normal supports · 15% infill</span><b>2.07 h, 63.9 g</b><i style="width:77%"></i></li></ol><h3>Turned on its back</h3><ol class="sweep"><li><span>Normal supports · 15% infill</span><b>2.18 h, 60.7 g</b><i style="width:81%"></i></li><li><span>Tree supports · 15% infill</span><b>2.69 h, 50.6 g</b><i style="width:100%"></i></li></ol><!-- /sweep rows --></figure>
 </section>
-<section class="feature">
-<div><h2>Best way up and real supports</h2><p>Finds the best way up for each part and counts real slicer supports.</p></div>
-<div class="pictures">
-<picture class="card"><source media="(prefers-reduced-motion: reduce)" srcset="images/supports-still.png"><img src="images/supports.gif" alt="The lid shown in each of its six ways up with its support count; it ends on the best way up" loading="lazy"></picture>
+
+<section class="close" id="get" tabindex="-1">
+<h2>Make your first part</h2>
+<div class="first">
+<div>
+<div class="install">
+<div class="cmdbox"><pre><code class="cmd">git clone <span class="url"><span class="nb">https://</span><span class="nb">github.com/</span><wbr><span class="nb">SignalEngine/print-engineer</span></span> &amp;&amp;<wbr> cd <span class="nb">print-engineer</span> &amp;&amp;<wbr> <span class="nb">./install.sh</span></code></pre><button type="button" class="copy">Copy</button></div>
+<p class="send" hidden><button type="button" class="share">Send to my laptop</button><a class="button mail">Send to my laptop</a> <span class="sent" aria-live="polite"></span></p>
+<span class="copied sr" aria-live="polite"></span>
+<div class="more-actions">
+<details><summary>Next steps</summary><pre><code class="next">export PATH="$PWD/.venv/bin:$PATH"
+bash examples/drawer-rattle/run.sh</code></pre></details>
 </div>
-</section>
-<section class="feature">
-<div><h2>Best way to slice</h2><p>Slices each part in up to 4 ways up. The winner has the least support material, then the shortest print.</p></div>
-<div class="pictures">
-<figure class="card"><figcaption>Best way to slice: box.stl, fastest first. Orange is the one it picked.</figcaption><!-- sweep rows: written by make_images.py --><ol class="sweep"><li class=best><span>as print.json, supports none, infill 15%</span><b>1.32 h, 36.4 g</b><i style="width:49%"></i></li><li><span>as print.json, supports normal, infill 15%</span><b>1.33 h, 36.5 g</b><i style="width:49%"></i></li><li><span>as print.json, supports tree, infill 15%</span><b>1.36 h, 36.8 g</b><i style="width:51%"></i></li><li><span>as print.json, supports none, infill 25%</span><b>1.47 h, 38.4 g</b><i style="width:55%"></i></li><li><span>as print.json, supports none, infill 40%</span><b>1.64 h, 41.0 g</b><i style="width:61%"></i></li><li><span>flat face 2 down (3660.3 mm2), supports normal, infill 15%</span><b>2.07 h, 63.9 g</b><i style="width:77%"></i></li><li><span>flat face 3 down (2936.0 mm2), supports normal, infill 15%</span><b>2.18 h, 60.7 g</b><i style="width:81%"></i></li><li><span>flat face 3 down (2936.0 mm2), supports tree, infill 15%</span><b>2.69 h, 50.6 g</b><i style="width:100%"></i></li></ol><!-- /sweep rows --></figure>
+<p class="needs"><span class="touch">Run this in a terminal on your laptop. </span>Needs Python 3.12+ and git. Tested on Linux. macOS is untested, Windows needs WSL. Slices for a Bambu Lab A1 unless you name another printer. Free for noncommercial use. <a href="#install">What you need</a></p>
 </div>
-</section>
-<section class="feature">
-<div><h2>Ready-made parts</h2><p>Gives you ready-made clips, pins and dovetails to add to your design.</p></div>
-<div class="pictures">
-<picture class="card"><img src="images/library.png" alt="Four ready-made parts, each in two pieces: catch, cable channel, glue key and pivot" loading="lazy"></picture>
 </div>
-</section>
-<section class="feature">
-<div><h2>Build guide</h2><p>Writes an assembly guide with pictures and an animation, and opens a 3D viewer.</p></div>
-<div class="pictures">
-<picture class="card"><source media="(prefers-reduced-motion: reduce)" srcset="site/guide-still.png"><img src="site/guide.gif" alt="The drawer unit being assembled, one part at a time" loading="lazy"></picture>
+<div>
+<p><a class="button" href="https://github.com/SignalEngine/print-engineer">Star on GitHub</a></p>
+<p><a class="licence" href="https://github.com/SignalEngine/print-engineer/blob/main/LICENSE">PolyForm Noncommercial 1.0.0</a></p>
 </div>
-</section>
-<section>
-<h2>Examples</h2>
-<h3>A drawer that rattles</h3>
-<div class="pair"><figure><div class="card"><img src="images/drawer-rattle-before.png" alt="drawer, failing" loading="lazy"></div><figcaption>Before</figcaption></figure><figure><div class="card"><img src="images/drawer-rattle-after.png" alt="drawer, passing" loading="lazy"></div><figcaption>After</figcaption></figure></div>
-<h3>A pin with nothing trapping it</h3>
-<div class="pair"><figure><div class="card"><img src="images/falls-apart-before.png" alt="pin that can lift out" loading="lazy"></div><figcaption>Before</figcaption></figure><figure><div class="card"><img src="images/falls-apart-after.png" alt="pin trapped by the part above" loading="lazy"></div><figcaption>After</figcaption></figure></div>
-<h3>A sliding-lid box made in OpenSCAD</h3>
-<div class="pair"><figure><div class="card"><img src="images/openscad-box-before.png" alt="lid too tight" loading="lazy"></div><figcaption>Before</figcaption></figure><figure><div class="card"><img src="images/openscad-box-after.png" alt="lid with the gap from the fit table" loading="lazy"></div><figcaption>After</figcaption></figure></div>
+</div>
 </section>
 </main>
-<footer>
-<p>Licence: <a href="https://github.com/SignalEngine/print-engineer/blob/main/LICENSE">PolyForm Noncommercial 1.0.0</a> ·
-<a href="https://github.com/SignalEngine/print-engineer">GitHub</a></p>
-</footer>
-<script>
-const model = document.querySelector("model-viewer");
-model.addEventListener("load", () => model.classList.add("loaded"));
-setTimeout(() => model.classList.add("loaded"), 3000);   // never leave it hidden if the model is slow
-const sections = document.querySelectorAll("main > section:not(.hero)");
-if ("IntersectionObserver" in window) {
-  const seen = new IntersectionObserver((entries) => entries.forEach((e) => {
-    if (e.isIntersecting) { e.target.classList.add("shown"); seen.unobserve(e.target); }
-  }), { rootMargin: "0px 0px -10% 0px" });
-  sections.forEach((s) => { s.classList.add("reveal"); seen.observe(s); });
-}
-document.getElementById("copy").addEventListener("click", async () => {
-  const code = document.getElementById("install");
-  try { await navigator.clipboard.writeText(code.textContent); }
-  catch { getSelection().selectAllChildren(code); }
-});
-if (matchMedia("(prefers-reduced-motion: reduce)").matches)
-  for (const name of ["auto-rotate", "autoplay"]) document.querySelector("model-viewer").removeAttribute(name);
-</script>
 </body>
 </html>

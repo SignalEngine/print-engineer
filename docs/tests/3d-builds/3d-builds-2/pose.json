@@ -1,0 +1,6 @@
+{"up":"+z","lid":"lid","drawer":"drawer",
+ "pi":{"origin":[6,8,29.4],"x":[1,0,0],"y":[0,1,0],"z":[0,0,1]},
+ "hinge":{"point":[0,76.4,26.4],"axis":[-1,0,0],"open_deg":105},
+ "slide":{"direction":[0,-1,0],"travel_mm":51.5},
+ "down":{"base":[0,-1,0],"lid":[0,0,1],"drawer":[0,0,-1]},
+ "assembly_order":["base","drawer","lid"]}

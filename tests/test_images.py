@@ -35,7 +35,7 @@ def test_readme_shows_the_captured_output(path):
 
 
 def gif_problems(path):
-    """What breaks the README GIF limits: <= 2 MB, <= 720 px wide, <= 8 s, loops forever."""
+    """What breaks the README GIF limits: <= 2.5 MB, <= 720 px wide, >= 25 fps, <= 8 s, loops forever."""
     from PIL import Image
     out = []
     if path.stat().st_size > make_images.MAX_BYTES:
@@ -45,10 +45,13 @@ def gif_problems(path):
             out.append(f"{gif.width} px wide")
         if gif.info.get("loop") != 0:
             out.append("does not loop forever")
-        duration = 0
+        duration, slowest = 0, 0
         for i in range(gif.n_frames):
             gif.seek(i)
             duration += gif.info["duration"]
+            slowest = max(slowest, gif.info["duration"])
+    if slowest > 40:
+        out.append(f"a frame shows for {slowest} ms")
     if duration > 8000:
         out.append(f"{duration} ms long")
     return out
@@ -83,8 +86,8 @@ def test_site_model_and_guide():
     assert glb[:4] == b"glTF" and len(glb) < 3_000_000
     doc = json.loads(glb[20:20 + int.from_bytes(glb[12:16], "little")])
     assert {m["name"]: m["primitives"][0]["material"] for m in doc["meshes"]}["drawer.stl"] == 1   # orange
-    source = ROOT / "examples" / "drawer-rattle" / "after" / "guide" / "assembly.gif"
-    assert (ROOT / "docs" / "site" / "guide.gif").read_bytes() == source.read_bytes()
+    problems = gif_problems(ROOT / "docs" / "site" / "guide.gif")          # its own render, so only the length may pass 8 s
+    assert [p for p in problems if "ms long" not in p] == []
 
 
 def test_new_gifs_are_listed():

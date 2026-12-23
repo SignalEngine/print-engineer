@@ -26,13 +26,15 @@ Needs Python 3.12 or newer and git. `python3 --version` shows your Python; insta
 under [Install](#install). The 60 seconds start once those two are installed.
 
 ```
-python3 --version          # needs 3.12 or newer
+python3 --version
 git clone https://github.com/SignalEngine/print-engineer
 cd print-engineer
 ./install.sh
-export PATH="$PWD/.venv/bin:$PATH"   # so print-engineer runs from any folder
+export PATH="$PWD/.venv/bin:$PATH"
 bash examples/drawer-rattle/run.sh
 ```
+
+You need Python 3.12 or newer. The `export` line lets `print-engineer` run from any folder.
 
 `./install.sh` takes about 30 seconds. It makes `.venv` here and links the Claude Code skill into `~/.claude/skills/`.
 It uses the `python3` on your PATH. Older `python3`? Install 3.12 (macOS: `brew install python@3.12`, untested;
@@ -243,7 +245,7 @@ Use the stages in `sweep.md` to review each part's selected supports before insp
 
 ## Ready-made clips, pins and dovetails to add to your design
 
-![Four ready-made parts, each in two pieces: catch, cable channel, glue key and pivot](docs/images/library.png)
+![Four ready-made parts, each in two pieces: clip, cable channel, glue key and pivot](docs/images/library.png)
 
 The parts are Python functions in `print_engineer/parts/`, built with manifold3d. Each `build(params)` returns the
 solids and the `mates.json` and `assembly.json` rows that check them. To export one as STL from any CAD workflow:
@@ -619,7 +621,7 @@ exit 0
 ### Minimum
 
 ```
-python3 --version          # needs 3.12 or newer
+python3 --version
 git clone https://github.com/SignalEngine/print-engineer
 cd print-engineer
 ./install.sh               # or PYTHON=python3.12 ./install.sh

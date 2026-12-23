@@ -1,6 +1,7 @@
 """Every outside thing the shipped code uses has a row in the README: programs, packages and environment variables."""
 import ast
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -62,7 +63,7 @@ def uses():
                 rows.update(STARTS[key]) if key in STARTS else unknown.append(key)
     for path in SHELL:
         variables |= set(re.findall(r"\$\{([A-Z_]+):-", path.read_text(encoding="utf-8")))
-    local = {"print_engineer", "viewer_relay"}
+    local = {"print_engineer", "viewer_relay", "make_site_data"}
     return rows, packages - set(sys.stdlib_module_names) - local, variables, unknown
 
 
@@ -119,3 +120,9 @@ def test_doctor_leaves_no_file_in_the_current_folder(tmp_path, monkeypatch):
     monkeypatch.setattr(doctor.orca, "profiles_root", lambda *a: "")
     assert doctor._orca() == "2.3.0"
     assert list(here.iterdir()) == []
+
+
+@pytest.mark.skipif(not (ROOT / ".git").exists(), reason="the scan reads the list of files from git")
+def test_the_privacy_scan_is_clean():
+    run = subprocess.run([sys.executable, str(ROOT / "tests" / "privacy_scan.py")], capture_output=True, text=True)
+    assert run.returncode == 0, run.stdout

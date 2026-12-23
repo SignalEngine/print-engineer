@@ -2,20 +2,24 @@
 import html
 import json
 import math
+import re
 import shutil
 import struct
 import subprocess
 import sys
 import tempfile
 import textwrap
+import types
 from pathlib import Path
 
 import numpy as np
 import trimesh
 
+from make_site_data import WORDS
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from print_engineer import check, render, view  # noqa: E402
+from print_engineer import check, guide, hold as holding, render, view  # noqa: E402
 from print_engineer.parts import cable_channel, catch, glue_key, pivot  # noqa: E402
 
 try:
@@ -28,11 +32,11 @@ EXAMPLES = {"drawer-rattle": ("drawer.stl", (-0.6, -1.0, -0.6), {"drawer.stl": (
             "falls-apart": ("pin.stl", (-0.7, 1.0, -0.5), {"pin.stl": (0, 0, 9), "part.stl": (0, 0, 18)}),
             "openscad-box": ("lid.stl", (-0.7, 1.0, -0.9), {"lid.stl": (0, -20, 0)})}
 GIFS = ["opener.gif", "fit.gif", "hold.gif", "supports.gif", "process.gif", "wayin.gif"]
-FPS = 12
+FPS = 25                        # 40 ms a frame
 SIZE = (720, 450)               # whole GIF frame; the bottom BAND pixels hold the label
 BAND = 56
-MAX_BYTES = 2_000_000
-# style tokens
+MAX_BYTES = 2_500_000
+# style colours
 BG = (0.97, 0.97, 0.96)         # #f7f7f5
 BG_PIXEL = (247, 247, 245)
 LIGHT = 2.2                     # f3d light intensity: at 1.0 the orange reads brown
@@ -53,6 +57,17 @@ def heading(size):
     font = ImageFont.truetype(str(FONTS / "SpaceGrotesk.ttf"), size)
     font.set_variation_by_name("Bold")
     return font
+
+
+def secs(seconds):
+    return round(seconds * FPS)
+
+
+def eased(seconds):
+    """Progress through a move, one value a frame, up to 1: cubic ease-in-out."""
+    n = secs(seconds)
+    steps = ((k + 1) / n for k in range(n))
+    return [4 * t ** 3 if t < 0.5 else 1 - (2 - 2 * t) ** 3 / 2 for t in steps]
 
 
 def failing(folder):
@@ -155,10 +170,10 @@ def opener(work):
                 for n, m in meshes[i].items()]
 
     fail, ok = label(rows[0], "play"), label(rows[1], "play")
-    frames = [frame3d(scene(0, 0, RED), eye, focus, fail, work, "o0")] * 24
-    frames += [frame3d(scene(0, (k + 1) / 12, RED), eye, focus, fail, work, f"out{k}") for k in range(12)]
-    frames += [frame3d(scene(1, 1 - (k + 1) / 12, ORANGE), eye, focus, "", work, f"in{k}") for k in range(11)]
-    frames += [frame3d(scene(1, 0, ORANGE), eye, focus, ok, work, "o1")] * 31
+    frames = [frame3d(scene(0, 0, RED), eye, focus, fail, work, "o0")] * secs(2)
+    frames += [frame3d(scene(0, t, RED), eye, focus, fail, work, f"out{k}") for k, t in enumerate(eased(1))]
+    frames += [frame3d(scene(1, 1 - t, ORANGE), eye, focus, "", work, f"in{k}") for k, t in enumerate(eased(1)[:-1])]
+    frames += [frame3d(scene(1, 0, ORANGE), eye, focus, ok, work, "o1")] * secs(31 / 12)
     return frames
 
 
@@ -218,9 +233,9 @@ def fit(work):
         return with_band(image, text)
 
     t0, t1 = rows[0]["tight"], rows[1]["tight"]
-    frames = [picture(t0, label(rows[0]))] * 24
-    frames += [picture(t0 + (t1 - t0) * (k + 1) / 12, "") for k in range(11)]
-    frames += [picture(t1, label(rows[1]))] * 43
+    frames = [picture(t0, label(rows[0]))] * secs(2)
+    frames += [picture(t0 + (t1 - t0) * t, "") for t in eased(1)[:-1]]
+    frames += [picture(t1, label(rows[1]))] * secs(43 / 12)
     return frames
 
 
@@ -282,10 +297,10 @@ def hold(work):
         image = frame3d(parts, eye, focus, text, work, key)
         return arrows(image, direction, status[0 if state == "FAIL" else 1]) if text else image
 
-    frames = [frame(scene(0, min(1, k / 12)), fail_text, "FAIL", f"h{k}") for k in range(13)]
-    frames += [frames[-1]] * 11
-    frames += [frame(scene(1, 0, 1 - (k + 1) / 12), "", None, f"s{k}") for k in range(11)]
-    frames += [frame(scene(1, 0), ok_text, "PASS", "held")] * 43
+    frames = [frame(scene(0, t), fail_text, "FAIL", f"h{k}") for k, t in enumerate([0.0, *eased(1)])]
+    frames += [frames[-1]] * secs(11 / 12)
+    frames += [frame(scene(1, 0, 1 - t), "", None, f"s{k}") for k, t in enumerate(eased(1)[:-1])]
+    frames += [frame(scene(1, 0), ok_text, "PASS", "held")] * secs(43 / 12)
     return frames
 
 
@@ -388,11 +403,11 @@ def process(work):
         flat.paste(white, (0, 0), mask)
         return flat
 
-    cards = [[card("1 Describe it", words)] * 18,
-             [card("2 Draw it", assembled)] * 18,
-             [card("3 Check it", assembled, verdict)] * 18,
-             [card("4 Print it", printed, print_text)] * 18,
-             [image for path in steps for image in [card("5 Build it", fitted(path))] * 6]]
+    cards = [[card("1 Describe it", words)] * secs(1.5),
+             [card("2 Draw it", assembled)] * secs(1.5),
+             [card("3 Check it", assembled, verdict)] * secs(1.5),
+             [card("4 Print it", printed, print_text)] * secs(1.5),
+             [image for path in steps for image in [card("5 Build it", fitted(path))] * secs(0.5)]]
     frames = []
     for shown in cards:
         frames += shown
@@ -423,21 +438,26 @@ def wayin(work):
     frames, placed_parts = [], []
     for i, names in enumerate(steps):
         text = f"step {i + 1}: {', '.join(names)}"
-        for k in range(10):
-            left = 1 - (k + 1) / 10
+        for k, t in enumerate(eased(10 / 12)):
+            left = 1 - t
             parts = [(meshes[n], GREY) for n in placed_parts]
             parts += [(meshes[n].copy().apply_translation(start(n) * left), ORANGE) for n in names]
             frames.append(frame3d(parts, eye, focus, text, work, f"w{i}-{k}"))
         placed_parts += names
     bad = [r["part"] for r in check.run(str(folder))["hold"] if r["status"] != "PASS"]
     verdict = f"FAIL {bad[0]}" if bad else "PASS nothing falls out"
-    return frames + [frame3d([(meshes[n], GREY) for n in placed_parts], eye, focus, verdict, work, "w-end")] * 12
+    return frames + [frame3d([(meshes[n], GREY) for n in placed_parts], eye, focus, verdict, work, "w-end")] * secs(1)
 
 
-def library(out, work):
-    """Four ready-made parts, two by two: first solid orange, the others pulled 8 mm along +x."""
+# the name people read; `catch` is the code name of the clip
+LABELS = {"catch": "clip", "cable_channel": "cable channel", "glue_key": "glue key", "pivot": "pivot"}
+
+
+def library(out, work, page=BG_PIXEL, ink=INK):
+    """Four ready-made parts, two by two: first solid orange, the others pulled 8 mm along +x.
+    page=None: a clear background, for the dark site."""
     size = (1200, 800)
-    image = Image.new("RGB", size, BG_PIXEL)
+    image = Image.new("RGB", size, page) if page else Image.new("RGBA", size, (0, 0, 0, 0))
     draw = ImageDraw.Draw(image)
     for i, part in enumerate((catch, cable_channel, glue_key, pivot)):
         name = part.__name__.rsplit(".", 1)[1]
@@ -447,8 +467,8 @@ def library(out, work):
         png = Path(work) / f"{name}.png"
         render.picture(parts, png, size=(600, 336), bg=BG, light=LIGHT)
         x, y = 600 * (i % 2), 400 * (i // 2)
-        image.paste(Image.open(png).convert("RGB"), (x, y))
-        draw.text((x + 300, y + 370), name, fill=INK, font=mono(44), anchor="mm")
+        image.paste(Image.open(png).convert(image.mode), (x, y))
+        draw.text((x + 300, y + 370), LABELS[name], fill=ink, font=mono(44), anchor="mm")
     image.save(out / "library.png")
 
 
@@ -466,6 +486,36 @@ def sweep_rows():
         shown = sorted([*shown[:7], rows[best]], key=lambda r: r["hours"])
     ways = {json.dumps(o["up"]): o["name"] for o in saved["orientations"]}
     return [dict(r, way=ways[json.dumps(r["up"])], best=key(r) == best) for r in shown]
+
+
+SUPPORTS = {"none": "No supports", "normal": "Normal supports", "tree": "Tree supports"}
+
+
+def sweep_page():
+    """The page's own sweep list, between its markers: one group per side, each fastest first."""
+    page = ROOT / "docs" / "index.html"
+    rows = sweep_rows()
+    longest = max(r["hours"] for r in rows)
+    items = ""
+    for up in dict.fromkeys(tuple(r["up"]) for r in rows):
+        group = [r for r in rows if tuple(r["up"]) == up]
+        k = next(k for k in range(3) if up[k])
+        heading_ = "Best side down" if any(r["best"] for r in group) else f"Turned {WORDS['+-'[up[k] < 0] + 'xyz'[k]]}"
+        items += f"<h3>{heading_}</h3>" + '<ol class="sweep">' + "".join(
+            f'<li{" class=best" if r["best"] else ""}><span>{SUPPORTS[r["supports"]]} · {r["infill"]}% infill</span>'
+            f'<b>{r["hours"]} h, {r["grams"]} g</b><i style="width:{100 * r["hours"] / longest:.0f}%"></i></li>'
+            for r in group) + "</ol>"
+    best = next(r for r in rows if r["best"])
+    pick = (f'<p class="winner"><b>{best["hours"]} h, {best["grams"]} g</b>'
+            f'The pick for this box: best side down, {SUPPORTS[best["supports"]].lower()}.</p>')
+    text = page.read_text(encoding="utf-8")
+    for start, end, new in (("<!-- sweep rows: written by make_images.py -->", "<!-- /sweep rows -->", items),
+                            ("<!-- sweep pick -->", "<!-- /sweep pick -->", pick)):
+        if start not in text or end not in text:
+            raise SystemExit(f"docs/index.html has no {start} marker")
+        head, rest = text.split(start, 1)
+        text = head + start + new + end + rest.split(end, 1)[1]
+    page.write_text(text, encoding="utf-8")
 
 
 def sweep(out):
@@ -491,18 +541,18 @@ def first_frame(source, target):
 
 
 def colour(glb, subject):
-    """Gives each mesh of a `view` model a token colour (`view` writes none): `subject` orange, the rest grey.
+    """Gives each mesh of a `view` model a page colour (`view` writes none): `subject` orange, the rest grey.
     Only the JSON chunk changes, so the animations stay as they are."""
     data = glb.read_bytes()
     size = struct.unpack_from("<I", data, 12)[0]
     doc = json.loads(data[20:20 + size])
 
-    def linear(c):                                      # glTF colours are linear, the tokens are sRGB
+    def linear(c):                                      # glTF colours are linear, the page colours are sRGB
         return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
 
-    doc["materials"] = [{"pbrMetallicRoughness": {"baseColorFactor": [*map(linear, token[:3]), 1.0],
+    doc["materials"] = [{"pbrMetallicRoughness": {"baseColorFactor": [*map(linear, colour[:3]), 1.0],
                                                   "metallicFactor": 0.0, "roughnessFactor": 0.6}}
-                        for token in (GREY, ORANGE)]
+                        for colour in (GREY, ORANGE)]
     if subject not in [m["name"] for m in doc["meshes"]]:
         raise SystemExit(f"{glb.name}: no mesh named {subject}")
     for mesh in doc["meshes"]:
@@ -513,6 +563,97 @@ def colour(glb, subject):
     rest = data[20 + size:]
     glb.write_bytes(struct.pack("<4sII", b"glTF", 2, 20 + len(text) + len(rest))
                     + struct.pack("<I4s", len(text), b"JSON") + text + rest)
+
+
+def clear(draw):
+    """Runs `draw` with f3d leaving the background out."""
+    run = render.subprocess
+    render.subprocess = types.SimpleNamespace(run=lambda command, **kw: run.run([*command, "--no-background"], **kw))
+    try:
+        draw()
+    finally:
+        render.subprocess = run
+
+
+def guide_frames(folder, work):
+    """The drawer guide at FPS with eased moves: the same parts, views and pauses as `print-engineer guide`."""
+    solids = holding._read(str(folder))[0]
+    steps = guide.plan(str(folder))
+    meshes = {p: guide._mesh(str(folder), p, s) for p, s in solids.items()}
+    starts = {p["part"]: np.array(p["start"], float) for step in steps for p in step["parts"]}
+    corners = [np.min([m.bounds[0] + np.minimum(starts[n], 0) for n, m in meshes.items()], axis=0),
+               np.max([m.bounds[1] + np.maximum(starts[n], 0) for n, m in meshes.items()], axis=0)]
+    frames, shown = [], []
+    for step in steps:
+        for name in (p["part"] for p in step["parts"]):
+            shown.append(name)
+            for t in [0.0, *eased(guide.SLIDE_FRAMES / guide.FPS)]:
+                png = Path(work) / f"g{len(frames):05d}.png"
+                guide._shot(meshes, step, {name: starts[name] * (1 - t)}, shown, corners, str(png), (640, 480))
+                frames.append(Image.open(png).convert("RGB"))
+            frames += [frames[-1]] * secs(guide.HOLD_S)
+    return frames + [frames[-1]] * secs(guide.END_S - guide.HOLD_S)
+
+
+def guide_steps(folder, out):
+    """The guide's step pictures of the from-a-request design, with a clear background."""
+    solids = holding._read(str(folder))[0]
+    steps = guide.plan(str(folder))
+    meshes = {p: guide._mesh(str(folder), p, s) for p, s in solids.items()}
+    starts = {p["part"]: np.array(p["start"], float) for step in steps for p in step["parts"]}
+    corners = [np.min([m.bounds[0] + np.minimum(starts[n], 0) for n, m in meshes.items()], axis=0),
+               np.max([m.bounds[1] + np.maximum(starts[n], 0) for n, m in meshes.items()], axis=0)]
+    shown, pictures = [], []
+    for step in steps:
+        names = [p["part"] for p in step["parts"]]
+        shown += names
+        pictures.append(out / f"step-{step['number']}.png")
+        guide._shot(meshes, step, {n: starts[n] * 0.6 for n in names}, shown, corners, str(pictures[-1]), (1000, 750))
+    crop_alike(pictures)
+
+
+def crop_alike(pictures, margin=24):
+    """Cuts every picture to the same box: the union of what is drawn in any of them, plus `margin` px."""
+    images = [Image.open(p).convert("RGBA") for p in pictures]
+    boxes = [i.getchannel("A").getbbox() for i in images]
+    box = (min(b[0] for b in boxes) - margin, min(b[1] for b in boxes) - margin,
+           max(b[2] for b in boxes) + margin, max(b[3] for b in boxes) + margin)
+    for image, path in zip(images, pictures):
+        image.crop(box).save(path, optimize=True)
+
+
+def versus():
+    """The dock each tool made in its first run of docs/tests/3d-builds: lid open, drawer out, from the drawer's side."""
+    turn = trimesh.transformations.rotation_matrix
+    pictures = []
+    for tool, side in (("3d-builds", -0.75), ("print-engineer", 0.75)):     # the side from which the lid hides nothing
+        folder = ROOT / "docs" / "tests" / "3d-builds" / f"{tool}-1"
+        pose = json.loads((folder / "pose.json").read_text(encoding="utf-8"))
+        hinge, slide = pose["hinge"], np.array(pose["slide"]["direction"], float)
+        front = turn(np.radians(-90) - np.arctan2(slide[1], slide[0]), [0, 0, 1])
+        parts = []
+        for name in pose["assembly_order"]:
+            mesh = trimesh.load(folder / f"{name}.stl")
+            if name == pose["lid"]:
+                mesh.apply_transform(turn(np.radians(100), hinge["axis"], hinge["point"]))
+            elif name == pose["drawer"]:
+                mesh.apply_translation(slide * 40)
+            mesh.apply_transform(front)
+            parts.append((mesh, ORANGE if name in (pose["lid"], pose["drawer"]) else GREY))
+        pictures.append(ROOT / "docs" / "site" / f"dock-{tool}.png")
+        clear(lambda: render.picture(parts, str(pictures[-1]), (side, 1, -0.75), (1000, 800), light=LIGHT))
+    crop_alike(pictures)
+
+
+def site_pictures():
+    """The pictures only the site shows: the guide animation, and clear-background steps and library."""
+    folder = ROOT / "docs" / "site"
+    with tempfile.TemporaryDirectory() as work:
+        gif(guide_frames(ROOT / "examples" / "drawer-rattle" / "after", work), folder / "guide.gif", shutil.which("ffmpeg"))
+        first_frame(folder / "guide.gif", folder / "guide-still.png")
+        clear(lambda: guide_steps(REQUEST / "design", folder))
+        clear(lambda: library(folder, work, None, (232, 234, 238)))
+    versus()
 
 
 def site(out):
@@ -528,22 +669,10 @@ def site(out):
             raise SystemExit(f"print-engineer view wrote no view.glb (exit {code})")
         shutil.copyfile(copy / "view.glb", folder / "drawer.glb")
     colour(folder / "drawer.glb", EXAMPLES["drawer-rattle"][0])
-    shutil.copyfile(example / "guide" / "assembly.gif", folder / "guide.gif")
+    site_pictures()
     for name in GIFS:
         first_frame(out / name, out / f"{name[:-4]}-still.png")
-    first_frame(folder / "guide.gif", folder / "guide-still.png")
-    page = ROOT / "docs" / "index.html"
-    rows = sweep_rows()
-    longest = max(r["hours"] for r in rows)
-    items = "".join(
-        f'<li{" class=best" if r["best"] else ""}><span>{html.escape(r["way"])}, supports {r["supports"]}, infill {r["infill"]}%</span>'
-        f'<b>{r["hours"]} h, {r["grams"]} g</b><i style="width:{100 * r["hours"] / longest:.0f}%"></i></li>' for r in rows)
-    text = page.read_text(encoding="utf-8")
-    start, end = "<!-- sweep rows: written by make_images.py -->", "<!-- /sweep rows -->"
-    if start not in text or end not in text:
-        raise SystemExit("docs/index.html has no sweep rows markers")
-    head, rest = text.split(start, 1)
-    page.write_text(head + start + f'<ol class="sweep">{items}</ol>' + end + rest.split(end, 1)[1], encoding="utf-8")
+    sweep_page()
 
 
 def gif(frames, path, ffmpeg):
@@ -554,8 +683,8 @@ def gif(frames, path, ffmpeg):
         for colours, width in ((256, SIZE[0]), (128, SIZE[0]), (64, SIZE[0]), (64, 600)):
             scale = "" if width == SIZE[0] else f"scale={width}:-1:flags=lanczos,"
             command = [ffmpeg, "-v", "error", "-y", "-framerate", str(FPS), "-i", str(Path(work) / "%04d.png"),
-                       "-vf", f"{scale}split[a][b];[a]palettegen=max_colors={colours}:stats_mode=full[p];"
-                              "[b][p]paletteuse=dither=bayer:bayer_scale=5", "-loop", "0", str(path)]
+                       "-vf", f"{scale}split[a][b];[a]palettegen=max_colors={colours}:stats_mode=diff[p];"
+                              "[b][p]paletteuse=dither=sierra2_4a", "-loop", "0", str(path)]
             r = subprocess.run(command, capture_output=True, text=True)
             if r.returncode:
                 raise RuntimeError(f"ffmpeg failed: {r.stderr[-300:]}")
