@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.1 (2026-12-24)
+
+- `look`, `guide` and `finish` work with f3d 3 (Debian 13, Ubuntu 26.04). f3d 3 renamed two options and refused the old names, so no picture was drawn and `finish` stopped at `look`. On a computer without a screen, f3d 3 also crashed about 1 time in 10: its virtual screen now stays up.
+
 ## 0.7.0 (2026-12-24)
 
 - `assembly.json` takes `hinges`: a part turns on another part, about an x, y or z line, up to a limit in degrees.

@@ -3,7 +3,7 @@ name: print-engineer
 description: Check fit, motion, retention, supports, and appearance before printing 3D assemblies. Use before printing an assembly; when printed parts rattle, jam, fall apart or need supports; when restyling an existing part's cover.
 ---
 
-Written for print-engineer 0.7.0. Use before printing a 3D-printed assembly, or when printed parts rattle, jam, fall apart or need supports: checks fit at printed size, what holds each part, motion, and real slicer supports.
+Written for print-engineer 0.7.1. Use before printing a 3D-printed assembly, or when printed parts rattle, jam, fall apart or need supports: checks fit at printed size, what holds each part, motion, and real slicer supports.
 
 # print-engineer
 

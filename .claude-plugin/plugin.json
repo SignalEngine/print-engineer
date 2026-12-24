@@ -1,6 +1,6 @@
 {
   "name": "print-engineer",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "Checks that a 3D-printed assembly fits, holds, moves and prints, before you print it.",
   "license": "PolyForm-Noncommercial-1.0.0"
 }

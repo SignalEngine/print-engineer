@@ -1,9 +1,11 @@
 import pathlib
 import shutil
+import subprocess
 
 import pytest
+import trimesh
 
-from print_engineer import design, look
+from print_engineer import design, look, render
 from print_engineer.cli import main
 
 needs_renderer = pytest.mark.skipif(not (shutil.which("f3d") and shutil.which("ffmpeg")), reason="f3d or ffmpeg not installed")
@@ -60,3 +62,33 @@ def test_a_failed_tile_leaves_no_look_png(tmp_path, monkeypatch, capsys):
     assert look.main(str(folder)) == 2
     assert not (folder / "look.png").exists()
     assert capsys.readouterr().err == "look not drawn: RuntimeError: f3d failed: no display\n"
+
+
+@pytest.mark.parametrize("version, names", [
+    ("F3D 2.2.1\n\nVersion: 2.2.1", ("--dry-run", "--bg-color")),
+    ("F3D 3.1.0\n", ("--no-config", "--background-color")),
+    ("F3D 10.0.0\n", ("--no-config", "--background-color")),
+    ("no version here", ("--dry-run", "--bg-color")),
+])
+def test_f3d_3_gets_its_new_option_names(tmp_path, version, names):
+    """f3d 3 (Debian 13) refuses the names f3d 2 (Ubuntu 24.04) knows."""
+    fake = tmp_path / "f3d"
+    fake.write_text(f"#!/bin/sh\ncat <<'E'\n{version}\nE\n")
+    fake.chmod(0o755)
+    assert render._names(str(fake)) == names
+
+
+def test_the_virtual_screen_stays_up_between_f3d_s_two_connections(tmp_path, monkeypatch):
+    seen = []
+
+    def run(command, **_):
+        seen.append(command)
+        (tmp_path / "a.png").write_bytes(b"x")
+        return subprocess.CompletedProcess(command, 0, "F3D 3.1.0", "")
+
+    monkeypatch.delenv("DISPLAY", raising=False)
+    monkeypatch.setattr(render.sys, "platform", "linux")
+    monkeypatch.setattr(render.shutil, "which", lambda name: name)
+    monkeypatch.setattr(render.subprocess, "run", run)
+    render.picture([(trimesh.creation.box((1, 1, 1)), render.GREY)], str(tmp_path / "a.png"))
+    assert seen[-1][:4] == ["xvfb-run", "-a", "-s", "-screen 0 1280x1024x24 -noreset"]
