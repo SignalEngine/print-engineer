@@ -740,7 +740,8 @@ Make one folder with an STL per part. Export every part in the same, assembled p
 `on` is the part it turns on. `point` is a place on the hinge line and `axis` is its direction: `x`, `y` or `z`. `limit`
 is the opening in degrees, from the closed position you exported. `sign` is 1 or -1 (default 1). It sets which way the
 part opens. `check` turns the part, and everything glued or screwed to it, through that range.
-A clipped, pressed-on or print-in-place part is not turned with it and gets a note. A screw on the hinge line (within 0.1 mm) between the part and its `on` part, or
+The hinge itself must hold the lid: `check` gives a note when only a clip does (`step=lid_open`).
+A pin pressed into both sides also gets a note. A clipped, pressed-on or print-in-place part is not turned with it and gets a note. A screw on the hinge line (within 0.1 mm) between the part and its `on` part, or
 parts glued, screwed or clipped to them, is read as the pivot. A screw anywhere else between them holds the hinge shut, so `check` fails.
 A bracket held only by a screw on the hinge line could turn too, so `check` refuses it: glue it, or add a screw off the line.
 A part with a glue mate to the turning part also needs its `glued` row, or `check` fails.
@@ -802,6 +803,8 @@ the link is the only lock. Keep it on a private network. Do not put it on the op
   no check stops a part turning about it.
 - The fit table is small: mostly PLA. A missing joint and material pair is a FAIL, not a guess.
 - Parts are pushed along x, y and z, not along diagonals.
+- A part that only a closed lid stops, such as a drawer behind a door, is not judged with the lid open.
+- A lid with no hinge whose clip is drawn with a real hook passes: the closed hook blocks the test push.
 - One hinge turns at a time, with everything else closed. The friction of the hinge pin is not judged.
 - The viewer does not show a hinge turning. A hinge cannot sit on another moving part.
 - Load checks (snap, beam, pin, buckling, torsion, gear, bush, creep) are computed only against a sourced allowable or your own coupon result, else they name the test piece. Sweep flex boxes (`sweep.py`) still use a rule-of-thumb bending strain.

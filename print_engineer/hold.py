@@ -254,6 +254,7 @@ def _read(folder):
                 part = item
                 _need(isinstance(part, str) and not part.startswith("bought:"), f"bad part {item!r} (bought parts need a pose)")
                 _need(part not in solids, f"{part} added twice")
+                _need(not os.path.isabs(part) and ".." not in part.replace("\\", "/").split("/"), f"bad part {part!r}: it must be in this folder")
                 solids[part] = slop.load(os.path.join(folder, part))
             ids.append(part)
         steps.append((ids, step.get("down")))
@@ -452,9 +453,32 @@ def run(folder, checks=()):
         removable = {p for p, m in a["motion"].items() if m.get("removable") is True}
         removable_bodies = {p for group in _groups(list(solids), a) if set(group) & removable for p in group}
         rows += _push("covers_off", _bodies(printed, a, present - set(a["covers"]) - removable_bodies))
+        if a["hinges"]:
+            rows += _lids_open(printed, a, present, checks)
     except Exception as e:  # fail closed
         return [row(None, "assembly.json", None, why=f"{type(e).__name__}: {e}")]
     return rows
+
+
+def _lids_open(solids, a, present, checks):
+    """NOTE rows for what turns and comes loose once its clips are let go. A clip opens when the lid does, so either it is
+    the hinge itself (a snap-in hinge) or the lid has none: the shapes do not say which, so this is never a FAIL."""
+    from print_engineer import sweep    # sweep imports hold
+    firm = a["glued"] + [[c["a"], c["b"]] for c in checks if c["kind"] == "screw" and c["status"] == "PASS"
+                         and not any(sweep._on_line(c, h) for h in a["hinges"].values())]
+    sides = [(glued_with(part, firm), glued_with(h["on"], firm)) for part, h in a["hinges"].items()]
+    latches = [{c["a"], c["b"]} for c in checks if c["kind"] == "snap" and c["status"] == "PASS"
+               and any({c["a"], c["b"]} & lid and {c["a"], c["b"]} & base for lid, base in sides)]
+    if not latches:
+        return []
+    turning = set().union(*(lid for lid, _ in sides))
+    opened = {**a, "snaps": [pair for pair in a["snaps"] if set(pair) not in latches]}
+    loose = {}
+    for r in _push("lid_open", _bodies(solids, opened, present)):
+        if r["status"] == "FAIL" and set(r["part"].split("+")) & turning:
+            loose.setdefault(r["part"], []).append(r["direction"])
+    return [row("lid_open", name, "clip open", why=f"only its clip holds it ({', '.join(ways)}): fine for a snap-in hinge, "
+                "but a clip that opens is a latch, and then the hinge must hold the lid", status="NOTE") for name, ways in loose.items()]
 
 
 def _joined(solids, names):

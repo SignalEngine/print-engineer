@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.7.2 (2026-12-24)
+
+- `check` gives a note when only its clip holds a hinged lid (`hold step=lid_open`): right for a snap-in hinge, wrong when the clip is a latch. Limit: a clip drawn with a real hook can still hide it.
+- `check` gives a note when press fits join both sides of a hinge: a pin pressed into both cannot turn, a bearing can.
+- `check` fails when a sliding part has a glue mate to the fixed body, also without a `glued` row.
+- `check` prints the range each hinge is asked to turn through (`range=0-100deg`).
+- `view` and `finish` exit 0 when only the optional 3D viewer is missing: `view.glb` is still written.
+- `look` and `guide` ask f3d for its version once per run, not once per picture.
+- `assembly.json` may not name a part by an absolute path or with `..`. Before, `../` could take a mesh from another folder into a 3D Builds project.
+
 ## 0.7.1 (2026-12-24)
 
 - `look`, `guide` and `finish` work with f3d 3 (Debian 13, Ubuntu 26.04). f3d 3 renamed two options and refused the old names, so no picture was drawn and `finish` stopped at `look`. On a computer without a screen, f3d 3 also crashed about 1 time in 10: its virtual screen now stays up.

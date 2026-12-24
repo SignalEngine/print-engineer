@@ -92,3 +92,17 @@ def test_the_virtual_screen_stays_up_between_f3d_s_two_connections(tmp_path, mon
     monkeypatch.setattr(render.subprocess, "run", run)
     render.picture([(trimesh.creation.box((1, 1, 1)), render.GREY)], str(tmp_path / "a.png"))
     assert seen[-1][:4] == ["xvfb-run", "-a", "-s", "-screen 0 1280x1024x24 -noreset"]
+
+
+def test_a_missing_viewer_program_is_not_an_error(tmp_path, monkeypatch, capsys):
+    from print_engineer import view
+    monkeypatch.delenv("CAD_BIN", raising=False)
+    monkeypatch.setenv("PATH", str(tmp_path))
+    monkeypatch.setattr(view.check, "input_error", lambda folder: None)
+    monkeypatch.setattr(view, "glb", lambda folder, path: None)
+    assert view.main(str(tmp_path)) == 0
+    assert "the cad viewer is not installed" in capsys.readouterr().out
+    monkeypatch.setenv("CAD_BIN", "no-such-viewer")            # asked for by name: still an error
+    assert view.main(str(tmp_path)) == 2
+    monkeypatch.setattr(view, "link", lambda path: 1 / 0)       # a viewer that breaks still is
+    assert view.main(str(tmp_path)) == 2

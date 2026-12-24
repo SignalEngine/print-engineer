@@ -296,7 +296,8 @@ def main(folder, view=False):
         _say(f"{r['status']} chain {r['name']} play={r['play_mm']} limit={r['limit_mm']} {r.get('why', '')}".rstrip())
     for r in result["sweep"]:
         worst = f"{r['at_deg']}deg" if r.get("at_deg") is not None else r['at_mm']     # at_deg: hinge rows only
-        _say(f"{r['status']} sweep {r['part']} worst_at={worst} depth={r['depth_mm']} strain={r['strain_pct']}% "
+        turned = f" range=0-{r['turned_deg']:g}deg" if r.get("turned_deg") else ""
+        _say(f"{r['status']} sweep {r['part']} worst_at={worst}{turned} depth={r['depth_mm']} strain={r['strain_pct']}% "
               f"limit={r['limit_pct']}% {r['why']}".rstrip())
     for line in result["unplaced"]:
         _say(f"FAIL assembly {line}")

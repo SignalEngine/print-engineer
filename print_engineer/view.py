@@ -179,6 +179,11 @@ def main(folder):
         return 2
     try:
         print(f"VIEW {link(path)}")
+    except FileNotFoundError as e:       # the viewer program is optional: the model file is the result
+        if os.environ.get("CAD_BIN"):       # but one that was asked for by name should be there
+            print(f"wrote {path}; no viewer link: {e}", file=sys.stderr)
+            return 2
+        print(f"wrote {path}; no viewer link: the cad viewer is not installed")
     except Exception as e:
         print(f"wrote {path}; no viewer link: {type(e).__name__}: {e}", file=sys.stderr)
         return 2

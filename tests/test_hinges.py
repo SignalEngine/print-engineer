@@ -91,7 +91,7 @@ def test_check_prints_the_worst_angle_in_degrees():
         json.dump([], f)
     out = cli(d)[1]
     line = next(line for line in out.splitlines() if "sweep flap.stl (hinge)" in line)
-    assert "worst_at=" in line and "deg depth=" in line, line
+    assert "worst_at=" in line and "deg range=0-100deg depth=" in line, line
 
 
 def test_a_glued_knob_turns_with_the_flap_and_can_jam():
@@ -361,3 +361,60 @@ def test_design_writes_hinges(tmp_path):
     a.step(["flap.stl"])
     a.write(tmp_path)
     assert json.loads((tmp_path / "assembly.json").read_text())["hinges"] == {"flap.stl": HINGE}
+
+
+def knuckles(open_top):
+    """A lid whose barrel lies in the body: in a closed eye, or in a trough that is open at the top."""
+    bore = mf.Manifold.cylinder(40, 4.2, 4.2, 48).rotate([-90, 0, 0]).translate([0, -5, 5])
+    body = mf.Manifold.cube([18, 36, 18]).translate([-9, -3, -6]) - bore
+    body += mf.Manifold.cube([18, 2.8, 18]).translate([-9, -3, -6]) + mf.Manifold.cube([18, 2.8, 18]).translate([-9, 30.2, -6])
+    slot = mf.Manifold.cube([30, 10.6, 30]).translate([-10, 9.7, -2])    # room for the arm
+    body -= slot
+    if open_top:
+        body -= mf.Manifold.cube([8.4, 30, 20]).translate([-4.2, 0, 5])
+    body += mf.Manifold.cube([40, 36, 2]).translate([0, -3, -6])
+    lid = mf.Manifold.cylinder(30, 4, 4, 48).rotate([-90, 0, 0]).translate([0, 0, 5])
+    lid += mf.Manifold.cube([40, 10, 3]).translate([0, 10, 6])
+    return dict(body=_mesh(body), lid=_mesh(lid))
+
+
+def _mesh(m):
+    m = m.to_mesh()
+    return trimesh.Trimesh(m.vert_properties[:, :3], m.tri_verts)
+
+
+@pytest.mark.parametrize("open_top", [False, True])
+def test_the_hinge_must_hold_the_lid_once_its_clip_is_open(open_top):
+    d = parts(**knuckles(open_top))
+    assembly(d, [["body.stl"], ["lid.stl"]], fixed=["body.stl"],
+             hinges={"lid.stl": {"on": "body.stl", "point": [0, 10, 5], "axis": "y", "sign": -1, "limit": 90}})
+    clip = [dict(kind="snap", status="PASS", a="lid.stl", b="body.stl", at=[38, 15, 6], axis="+z")]
+    rows = hold.run(d, clip)
+    assert not [r for r in rows if r["status"] == "FAIL"]       # a snap-in hinge looks the same: a note, no FAIL
+    notes = [r["why"] for r in rows if r["step"] == "lid_open"]
+    assert len(notes) == open_top and all("only its clip holds it (+z)" in n for n in notes)
+
+
+def test_a_hinge_with_no_hinge_parts_gets_a_note():
+    rows = hold.run(flap(), [_screw("flap", "body", "snap")])
+    assert ("lid_open", "NOTE") in {(r["step"], r["status"]) for r in rows}
+
+
+@pytest.mark.parametrize("pressed, locked", [(["flap"], False), (["flap", "body"], True)])
+def test_a_pin_pressed_into_both_sides_gets_a_note(pressed, locked):
+    d = flap(dict(pin=box(-4, -2, 0, 20, -4, 2)))
+    why = " ".join(r["why"] or "" for r in sweep.run(d, [_screw("pin", p, "press") for p in pressed]))
+    assert ("a pin pressed into both" in why) is locked
+
+
+def test_a_slide_with_a_glue_mate_to_the_body_fails():
+    d = parts(body=box(0, 40, 0, 20, -4, 0), k=box(0, 10, 0, 20, 0, 2))
+    assembly(d, [["body.stl"], ["k.stl"]], fixed=["body.stl"], motion={"k.stl": {"axis": "x", "travel": 10}})
+    assert "glued or snapped to the fixed body" in sweep.run(d, [_screw("k", "body", "glue")])[-1]["why"]
+
+
+@pytest.mark.parametrize("name", ["../outside.stl", "sub/../../outside.stl"])
+def test_a_part_outside_the_folder_is_refused(name):
+    d = parts(body=box(0, 40, 0, 20, -4, 0))
+    assembly(d, [["body.stl"], [name]], fixed=["body.stl"])
+    assert "must be in this folder" in hold.run(d)[0]["why"]

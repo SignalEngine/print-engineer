@@ -155,7 +155,7 @@ def _turn(group, hinge, solids, flex):
     if worst and worst[0] > 1:
         why.append(f"flex feature over its strain limit at {angle} deg")
     return dict(_row("+".join(sorted(group)) + " (hinge)", "; ".join(why), "FAIL" if why else "PASS", **numbers),
-                at_deg=angle)
+                at_deg=angle, turned_deg=hinge["limit"])
 
 
 def _on_line(check, hinge):
@@ -212,7 +212,12 @@ def bodies(solids, a, checks):
                        f"{part}: hinged, but the screw between {pair[0]} and {pair[1]} joins it to {hinges[part]['on']}")
     a["hinge_notes"] = []
     held = joins + [(c["kind"], [c["a"], c["b"]], set()) for c in passing if c["kind"] in HOLDS]
+    pressed = [[c["a"], c["b"]] for c in passing if c["kind"] == "press"]
     for part, h in hinges.items():
+        sides = turning[part], hold.glued_with(h["on"], a["rigid"])
+        through = [p for p in pressed if not all(side & set(p) for side in sides)]     # a rim pressed shut is a latch, not a pin
+        if h["on"] in hold.glued_with(part, a["rigid"] + through):
+            a["hinge_notes"].append((part, f"press fits join it to {h['on']}: it turns only with a bearing between them, not with a pin pressed into both"))
         base = hold.glued_with(h["on"], a["rigid"] + a["snaps"])
         for kind, pair, pivot in held:
             if part in pivot:
@@ -226,7 +231,7 @@ def bodies(solids, a, checks):
 def free_slides(a, checks):
     """Raise when a passing joint ties a sliding part to the fixed body or to a part that turns, pivots and lid clips
     included: hold.py joins on every one of them, so such a slide would borrow its end stop from the other part."""
-    every = a["glued"] + [[c["a"], c["b"]] for c in checks if c["kind"] in ("snap", "screw") and c["status"] == "PASS"]
+    every = a["glued"] + [[c["a"], c["b"]] for c in checks if c["kind"] in ("snap", "screw", "glue") and c["status"] == "PASS"]
     for part in a["motion"]:
         tied = hold.glued_with(part, every)
         hold._need(not tied & set(a["fixed"]), f"{part}: a moving part is glued or snapped to the fixed body")

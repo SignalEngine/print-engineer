@@ -1,4 +1,5 @@
 """Still pictures of parts with f3d (through xvfb-run on a Linux machine without a screen)."""
+import functools
 import os
 import re
 import shutil
@@ -26,6 +27,7 @@ def picture_from(parts, png, eye, focus, size=(1200, 900), bg=(1, 1, 1), light=1
                             "--camera-view-angle=30"], bg, light)
 
 
+@functools.lru_cache(maxsize=None)      # asking takes about a second, once per run is enough
 def _names(f3d):
     """f3d 3 renamed two options and refuses the old names: (skip the user's config, background colour)."""
     command = [f3d, "--version"]
