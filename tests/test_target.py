@@ -13,6 +13,7 @@ from PIL import Image
 from print_engineer import check, look, owned, target
 from print_engineer.cli import main
 
+needs_renderer = pytest.mark.skipif(not (shutil.which("f3d") and shutil.which("ffmpeg")), reason="f3d or ffmpeg not installed")
 PALETTE = {"white": [240, 240, 240], "teal": [26, 158, 158], "black": [32, 32, 32]}
 LABEL = {"body.stl": "white", "cheek_l.stl": "teal", "cheek_r.stl": "teal", "visor.stl": "black"}
 MIN_Z = (Align.CENTER, Align.CENTER, Align.MIN)
@@ -152,6 +153,7 @@ def test_without_the_colour_term_wrong_colour_no_longer_loses(lab, monkeypatch, 
     assert totals[("A", "right")] >= totals[("A", "wrong_colour")] + WIN
 
 
+@needs_renderer
 def test_output_shape(lab, capsys):
     folder = lab["folders"]["right"]
     assert main(["look", str(folder), "--target", str(lab["targets"][("B", "right")])]) == 0
@@ -184,23 +186,28 @@ def _bad(lab, tmp_path, capsys, mutate, message):
     assert not (folder / "look-target").exists()
 
 
+@needs_renderer
 def test_missing_mesh(lab, tmp_path, capsys):
     _bad(lab, tmp_path, capsys, lambda t, s: os.remove(t / "target.glb"), "target.glb: missing")
 
 
+@needs_renderer
 def test_unknown_palette_name(lab, tmp_path, capsys):
     _bad(lab, tmp_path, capsys, lambda t, s: (s["parts"].update({"body.stl": "pink"}), (t / "target.json").write_text(json.dumps(s))), "pink")
 
 
+@needs_renderer
 def test_printed_part_missing_from_parts(lab, tmp_path, capsys):
     _bad(lab, tmp_path, capsys, lambda t, s: (s["parts"].pop("visor.stl"), (t / "target.json").write_text(json.dumps(s))), "visor.stl")
 
 
+@needs_renderer
 def test_non_finite_rotate(lab, tmp_path, capsys):
     _bad(lab, tmp_path, capsys, lambda t, s: (s.update({"rotate_deg": [float("nan"), 0, 0]}),
                                               (t / "target.json").write_text(json.dumps(s))), "rotate_deg")
 
 
+@needs_renderer
 def test_bad_json_and_missing_folder(lab, tmp_path, capsys):
     _bad(lab, tmp_path, capsys, lambda t, s: (t / "target.json").write_text("{nope"), "not valid JSON")
     _bad(lab, tmp_path, capsys, lambda t, s: (t / "target.json").write_text("[]"), "must be an object")
@@ -228,6 +235,7 @@ def projection_case(tmp_path):
     return folder, source, spec
 
 
+@needs_renderer
 def test_projection_scores_registered_colours_and_masks_alpha(projection_case, capsys):
     folder, source, spec = projection_case
     report = folder / "look-target"
@@ -276,6 +284,7 @@ def test_projection_scores_registered_colours_and_masks_alpha(projection_case, c
     assert front["edge_mm"] == 0 < legacy["views"]["front"]["edge_mm"]      # without an image the target mesh's own labels count
 
 
+@needs_renderer
 def test_projection_edges_use_the_projected_colours(projection_case):
     folder, source, _ = projection_case
     assert main(["look", str(folder), "--target", str(source)]) == 0
@@ -284,6 +293,7 @@ def test_projection_edges_use_the_projected_colours(projection_case):
     assert views["back"]["edge_mm"] == 0                                       # no concept image: label changes are not judged
 
 
+@needs_renderer
 @pytest.mark.parametrize(("mapping", "message"), [
     ({}, "non-empty object"),
     (None, "non-empty object"),
@@ -314,6 +324,7 @@ def test_projection_validation_removes_old_report(projection_case, capsys, mappi
     assert not (folder / "look.png").exists()
 
 
+@needs_renderer
 def test_projection_render_and_scoring_failures_remove_old_report(projection_case, monkeypatch, capsys):
     folder, source, _ = projection_case
     report = folder / "look-target"
@@ -416,6 +427,7 @@ def test_view_weights_scale_the_total(lab, tmp_path):
     assert abs(data["total"] - (sum(s.values()) + 2 * s["iso"]) / 8) < 1e-3
 
 
+@needs_renderer
 @pytest.mark.parametrize("extra,message", [
     ({"views": {"left": 0, "right": 0, "front": 0, "back": 0, "top": 0, "iso": 0}}, "weight 0"),
     ({"views": {"side": 1}}, '"side"'),
@@ -501,6 +513,7 @@ def test_r1_a_look_target_folder_with_a_stray_file_is_refused_and_untouched(lab,
     shutil.rmtree(folder / "look-target")
 
 
+@needs_renderer
 def test_r1_a_real_previous_look_target_is_replaced(lab, capsys):
     folder = lab["folders"]["right"]
     shutil.rmtree(folder / "look-target", ignore_errors=True)
@@ -518,6 +531,7 @@ def test_jury_mesh_outside_the_target_folder_is_refused(tmp_path, mesh):
         target._spec(str(tmp_path))
 
 
+@needs_renderer
 def test_bad_fit_file_leaves_no_old_scores(projection_case, tmp_path, monkeypatch):
     folder, source, _ = projection_case
     args = ["look", str(folder), "--target", str(source)]

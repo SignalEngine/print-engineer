@@ -6,6 +6,7 @@ import pytest
 from print_engineer import design, look
 from print_engineer.cli import main
 
+needs_renderer = pytest.mark.skipif(not (shutil.which("f3d") and shutil.which("ffmpeg")), reason="f3d or ffmpeg not installed")
 AFTER = pathlib.Path(__file__).resolve().parents[1] / "examples" / "falls-apart" / "after"
 
 
@@ -35,6 +36,7 @@ def test_cut_works_with_a_volume_call():
     assert design.cut(Solid(5), Solid(1)).v == 4
 
 
+@needs_renderer
 def test_look_writes_the_sheet_and_one_line_per_tile(tmp_path, capsys):
     folder = tmp_path / "d"
     shutil.copytree(AFTER, folder)
@@ -45,6 +47,7 @@ def test_look_writes_the_sheet_and_one_line_per_tile(tmp_path, capsys):
     assert len(lines) == 8 and (folder / "look.png").stat().st_size > 1000
 
 
+@needs_renderer
 def test_a_failed_tile_leaves_no_look_png(tmp_path, monkeypatch, capsys):
     folder = tmp_path / "d"
     shutil.copytree(AFTER, folder)

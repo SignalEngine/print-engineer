@@ -7,11 +7,12 @@ import stat
 import pytest
 import trimesh
 
-from print_engineer import cli, export, jobs, report
+from print_engineer import cli, export, jobs, orca, report
 from print_engineer import slice_sweep as sweep
 from tests.test_jobs import PARTS, box, folder, link
 from tests.test_export import _setup, _sweep
 
+needs_orca = pytest.mark.skipif(orca.find() is None, reason="OrcaSlicer not installed")
 LABEL = "Bambu Lab A1 0.4 nozzle / 0.20mm Standard @BBL A1 / Generic PLA @BBL A1"
 ROW = {"status": "PASS", "up": [1, 0, 0], "supports": "tree", "infill": 62, "support_grams": 0.0, "grams": 1.0, "hours": 1.0,
        "reason": "", "support_blocks": 0}
@@ -35,6 +36,7 @@ def _fake_sweep(monkeypatch):
     monkeypatch.setattr(sweep, "sweep_part", lambda *a: dict(done))
 
 
+@needs_orca
 def test_f3_partial_sweep_drops_a_joined_row_without_members(tmp_path, monkeypatch, capsys):
     f = _legacy(tmp_path)
     _fake_sweep(monkeypatch)
@@ -44,6 +46,7 @@ def test_f3_partial_sweep_drops_a_joined_row_without_members(tmp_path, monkeypat
     assert "saved rows dropped" in capsys.readouterr().out
 
 
+@needs_orca
 def test_f3_partial_sweep_keeps_a_joined_row_whose_members_match(tmp_path, monkeypatch):
     f = _legacy(tmp_path, with_members=True)
     _fake_sweep(monkeypatch)
@@ -51,6 +54,7 @@ def test_f3_partial_sweep_keeps_a_joined_row_whose_members_match(tmp_path, monke
     assert "a.stl+b.stl" in json.load(open(os.path.join(f, "sweep.json")))["parts"]
 
 
+@needs_orca
 def test_f3_a_new_sweep_row_records_its_members(tmp_path, monkeypatch):
     f = _legacy(tmp_path)
     _fake_sweep(monkeypatch)
@@ -90,6 +94,7 @@ def test_f4_a_null_infill_is_still_the_preset(tmp_path, monkeypatch):
     export.run(str(folder_))
 
 
+@needs_orca
 def test_f4_partial_sweep_drops_a_saved_row_without_an_infill_key(tmp_path, monkeypatch):
     f = _legacy(tmp_path, with_members=True)
     path = os.path.join(f, "sweep.json")
