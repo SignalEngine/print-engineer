@@ -107,22 +107,32 @@ def _animate(glb_bytes, clips):
             + text + struct.pack("<II", len(binary), 0x004E4942) + bytes(binary))
 
 
+def meshes(folder, solids):
+    """{part: trimesh} of every part in `solids`, as the viewer shows them. Over MAX_TRIANGLES in all raises ValueError
+    with the count and the part that passed the cap."""
+    out, triangles, over = {}, 0, None
+    for part, solid in solids.items():
+        if part.startswith("bought:"):
+            m = solid.to_mesh()
+            out[part] = trimesh.Trimesh(m.vert_properties[:, :3], m.tri_verts)
+        else:
+            out[part] = trimesh.load(os.path.join(folder, part), force="mesh")     # as slop.load, so .3mf/.obj load too
+        triangles += len(out[part].faces)
+        over = over or (part if triangles > MAX_TRIANGLES else None)
+    if over:
+        raise ValueError(f"{triangles} triangles, over the {MAX_TRIANGLES} cap (passed at {over})")
+    return out
+
+
 def glb(folder, out, checks=None):
     """Write `out`; -> {"parts": [ids], "triangles": n, "animations": [names]}. `checks` are the mate results."""
     solids, steps, a, _ = hold._read(folder)
     if checks is None:
         checks = check._mates(folder)
     scene, triangles = trimesh.Scene(), 0
-    for part, solid in solids.items():
-        if part.startswith("bought:"):
-            m = solid.to_mesh()
-            mesh = trimesh.Trimesh(m.vert_properties[:, :3], m.tri_verts)
-        else:
-            mesh = trimesh.load(os.path.join(folder, part), force="mesh")     # as slop.load, so .3mf/.obj load too
+    for part, mesh in meshes(folder, solids).items():
         triangles += len(mesh.faces)
         scene.add_geometry(mesh, node_name=part, geom_name=part)
-    if triangles > MAX_TRIANGLES:
-        raise ValueError(f"{triangles} triangles, over the {MAX_TRIANGLES} cap")
     low, high = scene.bounds
     others = hold.models(folder, besides=solids)     # as sweep.run adds them
     clips = _pulls(solids, a, checks, others)

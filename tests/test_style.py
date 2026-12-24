@@ -9,7 +9,7 @@ import pytest
 import trimesh
 from build123d import Align, Box, Cylinder, Pos, Sphere, fillet
 
-from print_engineer import check, style
+from print_engineer import check, slop, style
 from print_engineer.cli import main
 from test_target import _stl
 
@@ -472,6 +472,56 @@ def test_r3_a_leftover_look_target_temp_folder_is_not_copied(lab, tmp_path, caps
     assert _run(f, capsys)[0] == 0 and not (f / "styled" / ".look-target-abc").exists()
 
 
+@pytest.mark.parametrize("made", ["3d-builds/project", "look-target"])
+def test_a_new_run_keeps_an_edited_folder_that_has_its_own_record(lab, tmp_path, capsys, made):
+    from print_engineer import owned
+    f = _project(lab, tmp_path, "right")
+    assert _run(f, capsys)[0] == 0
+    d = f / "styled" / made
+    d.mkdir(parents=True)
+    (d / "a.txt").write_text("x")
+    owned.write(str(d), "builds")
+    assert _run(f, capsys)[0] == 0 and not d.exists()       # unchanged: replaced as before
+    d.mkdir(parents=True)
+    (d / "a.txt").write_text("x")
+    owned.write(str(d), "builds")
+    (d / "a.txt").write_text("mine")
+    code, _, err = _run(f, capsys)
+    assert code == 2 and "did not write" in err and (d / "a.txt").read_text() == "mine"
+    (d / owned.MANIFEST).write_text("[" * 100_000)          # a record nobody can read is not a match
+    code, _, err = _run(f, capsys)
+    assert code == 2 and "did not write" in err and (d / "a.txt").exists()
+
+
+@pytest.mark.parametrize("mine", ["3d-builds/my-notes.txt", "3d-builds/project/a.txt", "look-target/a.txt", "3D-Builds/a.txt"])
+def test_a_new_run_keeps_a_file_no_record_covers(lab, tmp_path, capsys, mine):
+    from print_engineer import owned
+    f = _project(lab, tmp_path, "right")
+    assert _run(f, capsys)[0] == 0
+    ours = f / "styled" / "3d-builds" / "ours"
+    ours.mkdir(parents=True)
+    (ours / "b.txt").write_text("x")
+    owned.write(str(ours), "builds")
+    at = f / "styled" / mine
+    at.parent.mkdir(parents=True, exist_ok=True)
+    at.write_text("mine")
+    code, _, err = _run(f, capsys)
+    assert code == 2 and "did not write" in err and at.read_text() == "mine"
+    at.unlink()
+    assert _run(f, capsys)[0] == 0 and not ours.exists()
+
+
+def test_a_record_nested_too_deep_is_not_owned(tmp_path):
+    from print_engineer import owned
+    for at in (tmp_path, tmp_path / "sub"):
+        at.mkdir(exist_ok=True)
+        owned.write(str(tmp_path), "style")
+        (at / owned.MANIFEST).write_text("[" * 100_000)
+        with pytest.raises(owned.NotOwned):
+            owned.check(str(tmp_path), "style", "styled", regenerated=lambda name: name == "sub")
+        (at / owned.MANIFEST).unlink()
+
+
 def test_r3_an_unreadable_owned_file_is_not_owned_not_a_traceback(tmp_path, monkeypatch):
     from print_engineer import owned
     d = tmp_path / "out"
@@ -629,3 +679,21 @@ def test_clean_leaves_no_vertex_of_a_dropped_triangle():
     mesh = trimesh.Trimesh(np.vstack([box.vertices, [[30, 30, 30]]]), np.vstack([box.faces, [[0, 0, n]]]), process=False)
     slop.clean(mesh)
     assert mesh.is_watertight and mesh.body_count == 1 and len(mesh.vertices) == n
+
+
+@pytest.mark.parametrize(("kind", "closed"), [("normals", True), ("texture", False)])
+def test_style_and_check_agree_on_which_mesh_is_closed(tmp_path, kind, closed):
+    box = trimesh.creation.box([20] * 3)
+    box.unmerge_vertices()
+    if kind == "normals":
+        box = trimesh.Trimesh(box.vertices, box.faces, vertex_normals=box.vertex_normals, process=False)
+    else:
+        box.visual = trimesh.visual.TextureVisuals(uv=[[i / len(box.vertices), i % 3 / 3] for i in range(len(box.vertices))])
+    path = tmp_path / "part.glb"
+    box.export(path, include_normals=kind == "normals")
+    for load, error in ((lambda: style._mesh(path, "part.glb"), style.StyleError), (lambda: slop.load(path), ValueError)):
+        if closed:
+            load()
+        else:
+            with pytest.raises(error, match="not watertight"):
+                load()

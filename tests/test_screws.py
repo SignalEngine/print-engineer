@@ -273,6 +273,29 @@ def test_mutation_none_is_green_and_the_lid_is_held(tmp_path):
     assert check.NOTE_UNPROVEN not in r["notes"] and len(r["notes"]) == len(set(r["notes"]))
 
 
+def test_a_lid_screwed_down_cannot_be_hinged_as_well(tmp_path):
+    run_lid(tmp_path)
+    a = json.loads((tmp_path / "assembly.json").read_text())
+    a["hinges"] = {"lid.stl": {"on": "box.stl", "point": [0, 0, 24], "axis": "y", "sign": -1, "limit": 90}}
+    (tmp_path / "assembly.json").write_text(json.dumps(a))
+    r = check.run(str(tmp_path))
+    assert [c["status"] for c in r["checks"]] == ["PASS"] * 4 and r["status"] == "FAIL"
+    assert any("lid.stl: hinged, but joined to box.stl" in w["why"] for w in r["sweep"]), r["sweep"]
+
+
+def test_check_shows_a_hinge_with_a_pivot_screw(tmp_path, monkeypatch, capsys):
+    """main gives the view only the kept keys of a mate row, and sweep.bodies needs the screw's place."""
+    run_lid(tmp_path)
+    a, mates = (json.loads((tmp_path / f).read_text()) for f in ("assembly.json", "mates.json"))
+    a["hinges"] = {"lid.stl": {"on": "box.stl", "point": mates[0]["at"], "axis": mates[0]["axis"][-1], "limit": 5}}
+    (tmp_path / "assembly.json").write_text(json.dumps(a))
+    (tmp_path / "mates.json").write_text(json.dumps(mates[:1]))
+    monkeypatch.setattr("print_engineer.view.link", lambda path: "http://localhost/x")
+    check.main(str(tmp_path), view=True)
+    out = capsys.readouterr().out
+    assert "read as the pivot" in out and "VIEW http://localhost/x" in out and (tmp_path / "view.glb").exists(), out
+
+
 def test_mutation_clearance_hole_too_small(tmp_path):
     d = lid_example()
     r = run_lid(tmp_path, lid_cutters=[screws.rod(3.2, 24, 29).translate((x, y, 0)) for x, y in d.CORNERS])

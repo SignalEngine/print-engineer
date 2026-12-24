@@ -10,7 +10,11 @@ declared travel and the part then slides clear past every fixed body (other movi
 <folder>/assembly.json = {"steps": [{"add": ["a.stl"], "down": "-z"},
   {"add": [{"part": "bought:sg90", "pos": [x, y, z], "rot": [rx, ry, rz]}]}],       (the last step has no "down")
   "fixed": [ids], "covers": [ids], "glued": [[a, b]], "motion": {id: {"axis": "x|y|z", "travel": mm, "removable": bool}},
-  "chains": [{"name": "...", "parts": [ordered ids], "axis": "x|y|z", "limit_mm": mm}]}
+  "chains": [{"name": "...", "parts": [ordered ids], "axis": "x|y|z", "limit_mm": mm}],
+  "hinges": {id: {"on": id, "point": [x, y, z], "axis": "x|y|z", "sign": 1|-1, "limit": degrees}}}
+"hinges" (judged by sweep.py): the part turns about the line through "point" along "axis", from the drawn (closed)
+position up to "limit" degrees (over 0, at most 360); "sign" 1 (default) is the right-hand rule about the + axis. The
+holding rows, ways in and drop checks ignore it.
 "stock": {"pin.stl": {"diameter": 1.75}} names a cut length of filament: the mesh must be that rod (jobs.stock), it is held and
 swept like any part but never printed.
 A step may also carry "tools", "consumables" (lists of text) and "note" (text): only guide.py reads them.
@@ -33,7 +37,8 @@ REMOVAL_INTERVAL_BUDGET = 256  # cap ambiguous sweeps, fail closed
 REMOVAL_INCONCLUSIVE = "removal path could not be verified within the sweep budget"
 MAX_TRAVEL_MM = 300     # bed-size class; the search steps along the whole travel
 CHAIN_SEARCH_MM = 20    # a pair still free this far is not captured
-KEYS = ("steps", "fixed", "covers", "glued", "motion", "chains", "flex", "stock")    # flex: judged by sweep.py
+KEYS = ("steps", "fixed", "covers", "glued", "motion", "chains", "flex", "stock", "hinges")    # flex, hinges: judged by sweep.py
+HINGE_KEYS = ("on", "point", "axis", "limit")    # plus optional "sign"
 MOTION_KEYS = ("axis", "travel", "sign", "coupled", "removable")    # sign, coupled, removable: validated by sweep.py
 GUIDE_KEYS = ("tools", "consumables", "note")    # read by guide.py
 SNAP_KEYS = ("feature", "length_mm", "thickness_mm", "width_mm", "material", "layers", "repeated", "deflection_mm",
@@ -272,7 +277,60 @@ def _read(folder):
     roles = [*set(a["fixed"]), *set(a["covers"]), *a["motion"]]
     twice = sorted({p for p in roles if roles.count(p) > 1})
     _need(not twice, f"more than one role (fixed, cover, motion): {', '.join(twice)}")
+    a.setdefault("hinges", {})
+    _hinges(a, solids)
     return solids, steps, a, keepouts
+
+
+def glued_with(part, glued):
+    """`part` and everything joined to it by glued pairs, directly or through other parts."""
+    group = {part}
+    while True:
+        more = {p for pair in glued if group & set(pair) for p in pair} - group
+        if not more:
+            return group
+        group |= more
+
+
+def _number(v):
+    return type(v) in (int, float) and math.isfinite(v)
+
+
+def _hinges(a, solids):
+    hinges = a["hinges"]
+    _need(isinstance(hinges, dict), 'hinges is an object: {"lid.stl": {"on": "body.stl", ...}}')
+    for part, h in hinges.items():
+        _need(isinstance(h, dict) and set(h) - {"sign"} == set(HINGE_KEYS),
+              f"{part}: a hinge has exactly the keys {', '.join(HINGE_KEYS)}, plus optionally sign")
+        _need(isinstance(h["point"], list) and len(h["point"]) == 3 and all(map(_number, h["point"])),
+              f"{part}: hinge point is 3 numbers")
+        _need(h["axis"] in ("x", "y", "z"), f'{part}: hinge axis is "x", "y" or "z"')
+        _need(type(h.get("sign", 1)) is int and h.get("sign", 1) in (1, -1), f"{part}: hinge sign is 1 or -1")
+        _need(_number(h["limit"]) and 0 < h["limit"] <= 360, f"{part}: hinge limit is degrees, over 0 and at most 360")
+        on = h["on"]
+        _need(part in solids, f"hinged part {part!r} is never added in steps")
+        _need(isinstance(on, str) and on in solids, f"{part}: hinge on {on!r} is never added in steps")
+        _need(on != part, f"{part} is hinged on itself")
+        box, line = solids[part].bounding_box(), "xyz".index(h["axis"])
+        _need(all(box[i] - MAX_TRAVEL_MM <= h["point"][i] <= box[i + 3] + MAX_TRAVEL_MM for i in range(3) if i != line),
+              f"{part}: hinge point is more than {MAX_TRAVEL_MM} mm from the part")
+        _need(part not in a["fixed"] and part not in a["motion"], f"{part}: a hinged part cannot also be fixed or in motion")
+        _need(not part.startswith("bought:"), f"{part}: a bought part cannot be hinged")
+        _need(part not in a["stock"], f"{part}: stock cannot be hinged")
+        _need(on not in hinges and on not in a["motion"],
+              f"{part}: hinge on {on} is itself hinged or in motion (a chain is not followed)")
+    hinge_bodies(a, a["glued"], a["glued"], "glued")
+
+
+def hinge_bodies(a, rigid, joins, word):
+    """Raise when a hinged part cannot turn, or is hinged on a part that moves. `rigid`: the pairs that turn as one
+    piece; `joins`: the pairs that hold the part it is hinged on; `word` says how they are joined."""
+    hinges = a["hinges"]
+    for part, h in hinges.items():
+        other = sorted(glued_with(part, rigid) & ({h["on"], *a["fixed"], *a["motion"], *hinges} - {part}))
+        _need(not other, f"{part}: hinged, but {word} to {', '.join(other)}")
+        held = sorted(glued_with(h["on"], joins) & {*a["motion"], *hinges})
+        _need(not held, f"{part}: hinge on {h['on']}, which is {word} to a moving part: {', '.join(held)}")
 
 
 def _groups(ids, a):

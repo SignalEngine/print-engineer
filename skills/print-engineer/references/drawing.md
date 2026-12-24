@@ -48,7 +48,7 @@ its `mates.json` rows and its `assembly.json` steps.
 | a hinge or axle from a length of 1.75 filament | `pin` |
 | a part that clicks in and stays | `catch` |
 | line up two parts for gluing | `glue_key` |
-| a part that turns and holds its angle | `pivot` |
+| a part that turns and holds its angle | `pivot` (no `hinges` entry: its clicks read as a jam) |
 | hold a bought part (a battery, a board) | `cradle` |
 | route a cable through a part | `cable_channel` |
 | a screw into a melt-in insert, or straight into plastic | `screw_boss` |
@@ -180,6 +180,8 @@ export_stl(lid, "lid.stl")
 assembly = Assembly(fixed=["box.stl"], motion={"lid.stl": {
     "axis": "y", "travel": travel, "sign": -1, "removable": True,
 }})
+# A part that turns: Assembly(..., hinges={"flap.stl": {"on": "box.stl", "point": [x, y, z],
+#                                      "axis": "x", "sign": -1, "limit": 100}})
 assembly.part("box.stl", up=[0, 0, 1])
 assembly.part("lid.stl", up=[0, 0, -1])
 assembly.mate("box.stl", "lid.stl", "slide", "PLA")
@@ -408,6 +410,8 @@ travel = round(D - wall - GAP, 3)
 assembly = Assembly(fixed=["box.stl"], motion={"lid.stl": {
     "axis": "y", "travel": travel, "sign": -1, "removable": True,
 }})
+# A part that turns: Assembly(..., hinges={"flap.stl": {"on": "box.stl", "point": [x, y, z],
+#                                      "axis": "x", "sign": -1, "limit": 100}})
 assembly.part("box.stl", up=[0, 0, 1])
 assembly.part("lid.stl", up=[0, 0, -1])
 assembly.mate("box.stl", "lid.stl", "slide", "PLA")

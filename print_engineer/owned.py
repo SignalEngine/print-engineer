@@ -7,6 +7,7 @@ import stat
 import shutil
 
 MANIFEST = ".pe-owned.json"
+RECORDED = {"look-target", "3d-builds"}      # folders whose own command always leaves a record in them
 
 
 class NotOwned(Exception):
@@ -52,7 +53,8 @@ def write(folder, by):
 
 def check(folder, by, name, regenerated=None):
     """Raises NotOwned unless `folder` is absent or holds exactly what an earlier `by` run wrote. `regenerated(top_name)`
-    marks top-level entries other commands write into this folder (they are replaced, not refused)."""
+    marks top-level entries other commands write into this folder (they are replaced, not refused, unless one has its own
+    record that no longer matches, or is RECORDED and holds a file that no record covers)."""
     if not os.path.lexists(folder):
         return
     bad = NotOwned(f"{name}/: has files {by} did not write; move them out first")
@@ -65,12 +67,19 @@ def check(folder, by, name, regenerated=None):
         if seen["by"] != by or not isinstance(owned, dict):
             raise bad
         files, dirs = _walk(folder)
-    except (OSError, ValueError, KeyError, TypeError, NotOwned):
+    except (OSError, ValueError, KeyError, TypeError, RecursionError, NotOwned):
         raise bad from None
     try:
         files.pop(MANIFEST, None)
         if regenerated:
+            for k, p in files.items():
+                if os.path.basename(k) == MANIFEST and k not in owned:
+                    with open(p, encoding="utf-8") as f:
+                        check(os.path.dirname(p), json.load(f)["by"], os.path.dirname(k))
             top = lambda rel: rel.replace(os.sep, "/").split("/")[0]
+            recorded = {os.path.dirname(k) for k in files if os.path.basename(k) == MANIFEST}
+            if any(top(k).casefold() in RECORDED and k not in owned and not recorded & {*_parents(k)} for k in files):
+                raise bad
             files = {k: p for k, p in files.items() if k in owned or not regenerated(top(k))}
             dirs = {d for d in dirs if not regenerated(top(d))}
         allowed = {os.path.dirname(k) for k in owned} | {d for k in owned for d in _parents(k)}
@@ -79,7 +88,7 @@ def check(folder, by, name, regenerated=None):
         for k, p in files.items():
             if _sha(p) != owned[k]:
                 raise bad
-    except (OSError, ValueError, KeyError, TypeError):
+    except (OSError, ValueError, KeyError, TypeError, RecursionError):
         raise bad from None
 
 

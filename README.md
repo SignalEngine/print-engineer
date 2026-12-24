@@ -288,6 +288,7 @@ solids and the `mates.json` and `assembly.json` rows that check them. To export 
 | `print-engineer probe <folder>` | reports meshes, joints and free directions |
 | `print-engineer bought add <name> --size X Y Z --source {datasheet,step,caliper} --ref <text> [--keepout NAME X Y Z OX OY OZ] [--folder DIR]` | adds a sourced or measured part to your user registry, or with `--folder` to `DIR/bought-parts.json`, kept with the design and read by every check of that folder |
 | `print-engineer view <folder>` | writes an animated `view.glb` and prints a viewer link |
+| `print-engineer builds <folder> [--out DIR]` | writes a Claude 3D Builds project to `DIR/project/` (default `<folder>/3d-builds`): the parts in place, with hinges, slides and glue as joints. It checks nothing |
 | `print-engineer doctor` | says which tools are installed |
 
 The program is `.venv/bin/print-engineer`. Exit code 0 is a pass, 1 is a failed check, 2 is a setup or input problem.
@@ -390,9 +391,9 @@ The baseline must pass its own interfaces. Cover copies the baseline interfaces 
 
 Open `baseline/cover-result/report.json`: `baseline`, `candidates` (`name`, `stage`, `status`, `exit_code`, `reason`, `total`, `improvement`, `views`, `overlays`) and `selected`. `status` is `scored`, `failed` or `error`. A candidate that changed a baseline part is `failed` at stage `source`, with a `reason`. A trim part, restyled part, cut stock or bought part that reaches into another part's required opening is `failed` at stage `check`, with a `reason`. `failed` also covers a check that could not judge the part; the stage's own output says why. If a candidate wins, its checked project is in `baseline/cover-result/winner/`. Copy that folder out before you export or check it again: the next run replaces it, and refuses if it holds files that cover did not write.
 
-Exit 0: the run finished (`selected` may be null). Exit 2: an input problem stopped the run before any stage, or a candidate had a stage error, a file it could not copy, or a malformed file: a JSON file that does not parse, or a mate without its `a`, `b`, `kind` and `material` names, or an `assembly.json` with unknown top-level keys, no `steps` list, an empty `add`, or `down` missing from a step that is not last (or present on the last). Anything else `check` rejects, in `assembly.json` (other step keys, item forms, roles, motion, stock, chains, flex) or elsewhere, and any part whose shape fails, makes the candidate `failed`, not `error`, with `check`'s reason, the same exit 1 `check` gives on its own. Either way a bad candidate never wins. The report is still published in the second case; the winner too, unless copying it failed. Move your own files out of `cover-result/` before a re-run.
+Exit 0: the run finished (`selected` may be null). Exit 2: an input problem stopped the run before any stage, or a candidate had a stage error, a file it could not copy, or a malformed file: a JSON file that does not parse, or a mate without its `a`, `b`, `kind` and `material` names, or an `assembly.json` with unknown top-level keys, a list or object of the wrong kind (such as `"hinges": []`), no `steps` list, an empty `add`, a step item or `flex` row that names no part, or `down` missing from a step that is not last (or present on the last). Anything else `check` rejects, in `assembly.json` (other step keys, item forms, roles, motion, stock, chains, flex) or elsewhere, and any part whose shape fails, makes the candidate `failed`, not `error`, with `check`'s reason, the same exit 1 `check` gives on its own. Either way a bad candidate never wins. The report is still published in the second case; the winner too, unless copying it failed. Move your own files out of `cover-result/` before a re-run.
 
-A candidate must also keep `requirements.json`, `print-engineer.json`, and the order (within each step too), grouping and `down` of the steps that add baseline parts. Limit: `ops` and `keep` in `style.json` are not compared: put every hole and slot that must survive in the baseline `interfaces.json`. No check turns a hinge: a trim part that only gets in the way of a turning arm, with no mate to it, is not found.
+A candidate must also keep `requirements.json`, `print-engineer.json`, and the order (within each step too), grouping and `down` of the steps that add baseline parts. Limit: `ops` and `keep` in `style.json` are not compared: put every hole and slot that must survive in the baseline `interfaces.json`. `check` turns only the parts that `hinges` in `assembly.json` names: without that entry, a trim part that gets in the way of a turning arm, with no mate to it, is not found.
 
 ## Examples
 
@@ -730,6 +731,26 @@ Make one folder with an STL per part. Export every part in the same, assembled p
 ```
 
 `glued` lists pairs that are glued, `covers` lists parts that come off, `chains` limits stacked play.
+`hinges` names the parts that turn:
+
+```json
+"hinges": {"lid.stl": {"on": "body.stl", "point": [0, 68, 7], "axis": "x", "sign": -1, "limit": 100}}
+```
+
+`on` is the part it turns on. `point` is a place on the hinge line and `axis` is its direction: `x`, `y` or `z`. `limit`
+is the opening in degrees, from the closed position you exported. `sign` is 1 or -1 (default 1). It sets which way the
+part opens. `check` turns the part, and everything glued or screwed to it, through that range.
+A clipped, pressed-on or print-in-place part is not turned with it and gets a note. A screw on the hinge line (within 0.1 mm) between the part and its `on` part, or
+parts glued, screwed or clipped to them, is read as the pivot. A screw anywhere else between them holds the hinge shut, so `check` fails.
+A bracket held only by a screw on the hinge line could turn too, so `check` refuses it: glue it, or add a screw off the line.
+A part with a glue mate to the turning part also needs its `glued` row, or `check` fails.
+It also fails when a sliding part is clipped to a part that turns. Do not give the ready-made `pivot` a `hinges` entry: its
+clicks press into each other as it turns, and `check` reads that as a jam. A `flex` entry that a hinge
+bends needs its `bend_axis`: `x`, `y` or `z`, the way it bends.
+
+If your AI session has Claude's 3D Builds artifact type (not every account does), `print-engineer builds <folder>`
+writes the design as a project for it. A mate that fails `check` gets a note, and joins nothing there unless `glued` lists the pair. A second run
+replaces the project only if you have not changed its files.
 A bought part is placed like this:
 
 ```json
@@ -781,6 +802,8 @@ the link is the only lock. Keep it on a private network. Do not put it on the op
   no check stops a part turning about it.
 - The fit table is small: mostly PLA. A missing joint and material pair is a FAIL, not a guess.
 - Parts are pushed along x, y and z, not along diagonals.
+- One hinge turns at a time, with everything else closed. The friction of the hinge pin is not judged.
+- The viewer does not show a hinge turning. A hinge cannot sit on another moving part.
 - Load checks (snap, beam, pin, buckling, torsion, gear, bush, creep) are computed only against a sourced allowable or your own coupon result, else they name the test piece. Sweep flex boxes (`sweep.py`) still use a rule-of-thumb bending strain.
 - `choose`: the ranking is research order plus matched needs, not an engineering optimum; it does no load maths; 19 mechanisms with no source are listed as NO-SOURCE, not ranked.
 - The bought-part list holds seven parts, and only one has a plug keep-out.

@@ -72,7 +72,7 @@ class Assembly:
     """Collect explicit assembly and print declarations, then write their JSON."""
 
     def __init__(self, *, fixed, covers=None, glued=None, motion=None, chains=None,
-                 flex=None, supports=None):
+                 flex=None, supports=None, hinges=None):
         self.fixed = fixed
         self.options = {
             "covers": covers,
@@ -80,6 +80,7 @@ class Assembly:
             "motion": motion,
             "chains": chains,
             "flex": flex,
+            "hinges": hinges,
         }
         self.supports = supports
         self.stock_parts = {}

@@ -43,6 +43,8 @@ def _parser():
     cover.add_argument("--printer", help='a project .3mf, or a printer name such as "Prusa MK4"')
     cover.add_argument("--orca", help="path to the OrcaSlicer program")
     command("view", "write view.glb and print a viewer link")
+    builds = command("builds", "write a Claude 3D Builds project of an assembly folder")
+    builds.add_argument("--out", help="folder that gets project/ (default: <folder>/3d-builds)")
     command("doctor", "which tools are installed", None)
     add = command("bought", "manage measured bought parts", None).add_subparsers(dest="bought_command", required=True)
     add_part = add.add_parser("add", help="add a sourced part to your user registry")
@@ -93,7 +95,7 @@ def main(argv=None):
 
 
 def _run(a):
-    if a.command in ("printable", "guide", "probe", "finish", "export", "view") or a.command == "look" and not a.target:
+    if a.command in ("printable", "guide", "probe", "finish", "export", "view", "builds") or a.command == "look" and not a.target:
         from print_engineer import fits
         fits.read_user(fits.user_path())      # a wrong user fit file stops here, before any work
     if a.command in ("printable", "orient", "slice-sweep", "export", "finish") and a.orca:
@@ -150,6 +152,9 @@ def _run(a):
     if a.command == "cover":
         from print_engineer import cover
         return cover.main(a.assembly, a.target, a.candidate, a.printer, a.orca)
+    if a.command == "builds":
+        from print_engineer import builds
+        return builds.main(a.folder, a.out)
     if a.command == "guide":
         from print_engineer import guide
         return guide.main(a.folder)

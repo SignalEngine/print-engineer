@@ -25,21 +25,22 @@ CAP_MM, CHUNK, PLAIN_CHUNK, BIG = 2.0, 500, 4000, 50_000
 KEYS = {"skin_before", "skin", "bed_z", "ops", "keep", "interfaces"}
 INTERFACE_KEYS = {"void", "solid", "margin_mm"}
 GENERATED = {"check.json", "printable.json", "sweep.json", "sweep.md", "look.png", "view.glb", "probe.json", "probe.md"}
-TOP_SKIP = {"styled", "look-target", "guide", "style.json", "style-report.json", "print-projects", "cover-result", owned.MANIFEST} | GENERATED
+TOP_SKIP = {"styled", "look-target", "guide", "style.json", "style-report.json", "print-projects", "cover-result", "3d-builds", owned.MANIFEST} | GENERATED
 TOP_SKIP_START = (".styled-", ".look-target-", "print-projects-previous-", ".print-projects", ".cover-result-")
-REGEN = GENERATED | {"look-target", "guide", "print-projects"}
+REGEN = GENERATED | {"look-target", "guide", "print-projects", "3d-builds"}
 REGEN_START = (".look-target-", "print-projects-previous-", ".print-projects")
 
 
 def _regenerated(name):
     """Top-level names that check/printable/look/sweep/probe/finish/export write into styled/: replaced by a new run."""
     n = name.casefold()
-    return n in REGEN or n.startswith(REGEN_START)
+    return n in REGEN or (n.startswith(REGEN_START) and not n.endswith(".stl"))
 
 
 def _skipped(name):
+    """Top-level names a copy leaves out. Never an STL: we write none here, and check counts every one as an obstacle."""
     n = name.casefold()
-    return n in TOP_SKIP or n.startswith(TOP_SKIP_START)
+    return n in TOP_SKIP or (n.startswith(TOP_SKIP_START) and not n.endswith(".stl"))
 
 
 class StyleError(Exception):
@@ -100,6 +101,7 @@ def _mesh(path, rel):
         raise StyleError(f"{rel}: cannot be read ({type(e).__name__})") from None
     if not isinstance(m, trimesh.Trimesh) or not len(m.faces):
         raise StyleError(f"{rel}: has no faces")
+    m.merge_vertices(merge_norm=True)       # as slop.manifold: a .gltf keeps a corner per face
     if not slop.clean(m).is_watertight:
         raise StyleError(f"{rel}: is not watertight")
     return m

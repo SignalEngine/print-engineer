@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.7.0 (2026-12-24)
+
+- `assembly.json` takes `hinges`: a part turns on another part, about an x, y or z line, up to a limit in degrees.
+- `check` turns each hinged part, with what is glued or screwed to it, through its range and reports a jam or an over-strained clip (`worst_at=...deg`). A clip that a hinge bends needs its `bend_axis`. A screw on the hinge line (within 0.1 mm) is the pivot; one off it fails. Known limits: one hinge at a time, everything else closed; hinge pin friction is not judged.
+- `print-engineer builds <folder> [--out DIR]`: writes a Claude 3D Builds project with the parts in place and the hinges, slides and glue as joints. It checks nothing and opens no link. A second run keeps a project you have edited and stops.
+- The skill says when to use 3D Builds and how to bring a design drawn there back to our checks.
+- `style` and `cover` copy every top-level STL. One with a name like `.styled-stop.stl` was left out, so `check` could miss that obstacle.
+- `cover` compares the shape of a `.gltf` baseline part, not only the file: its geometry can be in separate buffer files.
+- `style` and `cover` merge the doubled corners of a mesh before they ask if it is closed, as `check` does.
+- `check` finds a hinge's pivot screw through a post or an ear that is clipped on. Before, it turned the post with the lid and missed a jam.
+- `check` fails when a part has a glue mate to a hinged part and no `glued` row. Before, that part was not turned and nothing said so.
+- `check` gives a note for a part that is pressed onto or printed in place on a hinged part: it is not turned. The pivot screw of one hinge no longer hides that it holds a second hinge shut.
+- `builds` gives a note for every part of a chain of clips on a sliding part, not only the first.
+- `cover` stops with a `baseline:` message when a joint of the baseline is wrong, instead of failing every candidate.
+- `cover` names a step item or `flex` row that has no part name, instead of printing a Python error.
+
 ## 0.6.0 (2026-12-21)
 
 - Interfaces: a part's `style.json` entry may carry `interfaces` (`void` points that must be empty, `solid` points that must be in material, `margin_mm`). `style` checks them on the original and the styled mesh and names the failed interface.

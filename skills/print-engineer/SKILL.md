@@ -3,7 +3,7 @@ name: print-engineer
 description: Check fit, motion, retention, supports, and appearance before printing 3D assemblies. Use before printing an assembly; when printed parts rattle, jam, fall apart or need supports; when restyling an existing part's cover.
 ---
 
-Written for print-engineer 0.6.0. Use before printing a 3D-printed assembly, or when printed parts rattle, jam, fall apart or need supports: checks fit at printed size, what holds each part, motion, and real slicer supports.
+Written for print-engineer 0.7.0. Use before printing a 3D-printed assembly, or when printed parts rattle, jam, fall apart or need supports: checks fit at printed size, what holds each part, motion, and real slicer supports.
 
 # print-engineer
 
@@ -64,7 +64,11 @@ One eng folder with an STL per part, all exported in the same assembled position
 
 - `mates.json`: each pair that touches, with its kind (`glue`, `slide`, `rotate`, `pivot-hold`, `print-in-place`,
   `snap`, `screw`) and material.
-- `assembly.json`: the build order, what is fixed, what is glued, what moves.
+- `assembly.json`: the build order, what is fixed, what is glued, what moves. A part that turns gets a `hinges` entry:
+  `"hinges": {"lid.stl": {"on": "body.stl", "point": [0, 68, 7], "axis": "x", "sign": -1, "limit": 100}}`. `point` is a
+  place on the hinge line, `axis` its direction, `limit` the opening in degrees from the drawn, closed position. `sign`
+  (1 or -1) sets which way it opens. `check` turns the part through that range with what is glued or screwed to it.
+  Not for the ready-made `pivot`: its clicks press into each other as it turns, and `check` reads that as a jam.
 - `print.json`: which direction is up for each part.
 - `print-engineer.json`: the join style from step 0, and `"around"`: `[]` if the design stands alone, else
   `"bought:<name>"` for each registered part placed in `assembly.json`, or `{"what": "desk edge", "size_from": "user: 25 mm"}`
@@ -107,6 +111,19 @@ prints one `LOOK TARGET <view>:` line per view and a total. Registration is by b
 line and the overlays before you trust a score.
 
 `style <folder>` restyles parts' outer skins from `<folder>/style.json` and checks that every fit feature (each op STL) stayed within 0.05 mm; it writes `<folder>/styled/` and exits 1 when a check fails.
+
+### Claude 3D Builds (only when this session has it)
+
+1. Test what the session can do, not which AI you are. Use this only if the session has the Artifact tool AND its list of
+   artifact types shows "3D Builds". If not, skip this section. Everything else works the same on any AI.
+2. To show a design: `"$PE" builds <folder> --out <a folder the Artifact tool may publish from>`. Make or update a
+   private artifact of that type with every file under `project/` except `.pe-owned.json`. Follow the type's own instructions. Give the user its
+   link and ask them to ask for changes there. Never paste our viewer link into it.
+3. For parts that turn or slide, you may draw in 3D Builds first. The way back: with the type's own checker, export each
+   body assembled (`--body NAME --stl <folder>/NAME.stl`). Write `mates.json`, `assembly.json` (with hinges and motion)
+   and `print.json`, then run `finish`. An imported STL cannot be edited as a shape, so make later changes where the part
+   was drawn.
+4. Our checks decide on both paths. The overlap check in 3D Builds does not replace them.
 
 ## Existing-part cover designs
 

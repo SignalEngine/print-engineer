@@ -11,7 +11,7 @@ import tempfile
 
 import numpy as np
 
-from print_engineer import bought, check, guide, hold, jobs, names, owned, requirements, style
+from print_engineer import bought, check, guide, hold, jobs, names, owned, requirements, style, sweep
 from print_engineer.finish import PACKAGE_ROOT
 
 RESULT = "cover-result"
@@ -170,6 +170,10 @@ def _preflight(baseline, target, candidates, copy_errors=None):
         _readable(baseline, base)
     except ValueError as error:
         raise ValueError(f"baseline: {error}") from error
+    try:
+        _held(baseline, base)
+    except Exception as error:      # its hinges and joints are not checked before this: do not blame the candidates
+        raise ValueError(f"baseline: a hinge, screw, snap or glue row is wrong, run `check` on it ({type(error).__name__}: {error})") from error
     infos = []
     for name, folder in candidates:
         try:
@@ -236,6 +240,15 @@ def _shape_errors(a):
         return ["no steps"]
     if not all(isinstance(s, dict) and isinstance(s.get("add"), list) and s["add"] for s in a["steps"]):
         return ['a step is {"add": [...]}']
+    for key, kind, word in [(k, list, "a list") for k in ("fixed", "covers", "glued", "chains", "flex")] + [
+            (k, dict, "an object") for k in ("motion", "stock", "hinges")]:
+        if not isinstance(a.get(key, kind()), kind):
+            return [f"{key} is {word}"]
+    items = [i.get("part") if isinstance(i, dict) else i for s in a["steps"] for i in s["add"]]
+    if not all(isinstance(name, str) for name in items):
+        return ["a step item must name a part"]
+    if not all(isinstance(row, dict) and isinstance(row.get("part"), str) for row in a.get("flex", [])):
+        return ["a flex row must name a part"]
     return hold.step_errors(a["steps"])
 
 
@@ -251,7 +264,7 @@ def _assembly(folder):
     for step in a.get("steps", []):
         for item in step["add"]:
             name = item["part"] if isinstance(item, dict) else item
-            items[name] = {"item": item, "stock": a.get("stock", {}).get(name), "motion": a.get("motion", {}).get(name),
+            items[name] = {"item": item, "stock": a.get("stock", {}).get(name), "motion": a.get("motion", {}).get(name), "hinges": a.get("hinges", {}).get(name),
                            "fixed": name in a.get("fixed", []), "cover": name in a.get("covers", []),
                            "flex": [row for row in a.get("flex", []) if row["part"] == name]}
     return items, {"glued": a.get("glued", []), "chains": a.get("chains", [])}, list(a.get("stock", {}))
@@ -283,11 +296,20 @@ def _bodies(folder, info, kinds):
         (m["a"], m["b"]) for m in info["mates"] if isinstance(m, dict) and m.get("kind") in kinds])
 
 
+def _held(baseline, base):
+    """The sets of baseline parts that are one body. sweep.bodies leaves out the joints that let a hinged part turn."""
+    raw = check._read_json(baseline, "assembly.json") or {}
+    a = {"glued": _assembly(baseline)[1]["glued"], "hinges": raw.get("hinges", {}), "covers": raw.get("covers", []),
+         "fixed": raw.get("fixed", []), "motion": raw.get("motion", {})}
+    sweep.bodies([], a, [dict(m, status="PASS") for m in base["mates"] if isinstance(m, dict) and {"a", "b", "kind"} <= set(m)])
+    return _groups(a["rigid"] + a["snaps"])
+
+
 def _joint_problem(baseline, folder, base, info, ours, theirs):
     """One line when new parts join, move or fix baseline parts in a way the baseline does not, else None."""
     names = set(base["print"]["parts"]) | set(ours) | set(hold.models(str(baseline)))
     links = _assembly(folder)[1]["glued"] + [(m["a"], m["b"]) for m in info["mates"] if isinstance(m, dict) and {"a", "b"} <= set(m)]
-    bodies = _bodies(baseline, base, ("snap", "screw"))
+    bodies = _held(baseline, base)
     # Any joint counts: one glued side and one hinged side lock an arm as well as two glued sides do.
     for new in _groups([set(link) - names for link in links if set(link) - names]):
         touched = {name for link in links if new & set(link) for name in link} & names
@@ -304,6 +326,19 @@ def _joint_problem(baseline, folder, base, info, ours, theirs):
     return None
 
 
+def _same_part(ours, theirs):
+    """The same bytes, and for a .gltf the same shape: its geometry can be in other files."""
+    if ours.read_bytes() != theirs.read_bytes():
+        return False
+    if ours.suffix.lower() != ".gltf":
+        return True
+    shape = style._mesh(ours, ours.name).triangles
+    try:
+        return np.array_equal(shape, style._mesh(theirs, theirs.name).triangles)
+    except style.StyleError:
+        return False
+
+
 def _source_problem(baseline, folder, base, info):
     """One line when the candidate changed anything of the baseline, else None. Raises on a file it cannot read."""
     ours, our_rows, _ = _assembly(baseline)
@@ -312,7 +347,7 @@ def _source_problem(baseline, folder, base, info):
         if check._read_json(folder, name) != check._read_json(baseline, name):
             return f"{name}: differs from the baseline; copy it from the baseline"
     raw = [check._read_json(f, "assembly.json") or {} for f in (baseline, folder)]
-    for key, none in (("motion", {}), ("flex", [])):
+    for key, none in (("motion", {}), ("flex", []), ("hinges", {})):
         # a new mover is exempt from its coupled parts and a flex row waives a jam, loose STLs too: no new rows at all
         old, new = raw[0].get(key, none), raw[1].get(key, none)
         if old != new:
@@ -345,7 +380,7 @@ def _source_problem(baseline, folder, base, info):
     for name in dict.fromkeys([*parts, *(n for n in ours if not n.startswith("bought:")), *loose]):
         if not (folder / name).is_file():
             return f"{name}: missing in the candidate; copy it from the baseline"
-        if (folder / name).read_bytes() != (baseline / name).read_bytes():
+        if not _same_part(baseline / name, folder / name):
             return f"{name}: differs from the baseline; copy it from the baseline"
     names = [name[len("bought:"):] for name in ours if name.startswith("bought:")]
     if names:

@@ -11,6 +11,8 @@ FAILs ("jams") unless it lies inside an assembly.json "flex" box; there the bend
 A motion entry may carry "sign": -1 (move the other way), "coupled": [parts] (gear or pinion partners, never part of the
 fixed body): those are not swept against, and each prints a NOTE row, and "removable": true (hold checks that it can
 actually slide clear of the fixed body, notes the opening direction, and requires the closing direction to stop within 1 mm).
+Every "hinges" entry is turned from closed to its limit, with what is glued or screwed to it, and judged the same way (worst_at in
+degrees; one hinge at a time, everything else closed; pin friction is not judged).
 NOTE does not fail the check. Gear drives are not
 simulated. The min wall check is in printable.py, not here.
 Entry (hold.ways_in): every part needs a straight way in at its step, else FAIL "no straight way in at step N"; rows in
@@ -100,7 +102,8 @@ def _mates(folder):
             elif kind == "screw":
                 ok, text, said = screws.check_mate(mesh(a), mesh(b), m)
                 result = {**dict.fromkeys(KEYS), "kind": kind, "material": material,
-                          "status": "PASS" if ok else "FAIL", "source": text, "notes": said}
+                          "status": "PASS" if ok else "FAIL", "source": text, "notes": said,
+                          "at": m.get("at"), "axis": m.get("axis")}
             else:
                 result = slop.check_mate(mesh(a), mesh(b), kind, material)
         except Exception as e:  # fail closed: any unreadable entry or mesh is a FAIL line, never a skip
@@ -241,7 +244,7 @@ def run(folder):
     req = requirements.rows(folder)
     status = "PASS" if (not missing and all(c["status"] == "PASS" for c in checks + chains)
                         and all(r["status"] != "FAIL" for r in rows + swept + entry + req)) else "FAIL"     # NOTE: coupled, removable
-    return {"status": status, "checks": [{k: c[k] for k in KEYS + ("loose_axis", "uneven_play") if k in c} for c in checks], "hold": rows, "entry": entry,
+    return {"status": status, "checks": [{k: c[k] for k in KEYS + ("loose_axis", "uneven_play", "at", "axis") if k in c} for c in checks], "hold": rows, "entry": entry,
             "chains": chains, "sweep": swept, "unplaced": missing, "requirements": req, "notes": notes(folder) + unmeasured(checks) + ([] if checks else [NOTE_ONE_PART])
             + list(dict.fromkeys(n for c in checks for n in c.get("notes", ())))}
 
@@ -292,7 +295,8 @@ def main(folder, view=False):
     for r in result["chains"]:
         _say(f"{r['status']} chain {r['name']} play={r['play_mm']} limit={r['limit_mm']} {r.get('why', '')}".rstrip())
     for r in result["sweep"]:
-        _say(f"{r['status']} sweep {r['part']} worst_at={r['at_mm']} depth={r['depth_mm']} strain={r['strain_pct']}% "
+        worst = f"{r['at_deg']}deg" if r.get("at_deg") is not None else r['at_mm']     # at_deg: hinge rows only
+        _say(f"{r['status']} sweep {r['part']} worst_at={worst} depth={r['depth_mm']} strain={r['strain_pct']}% "
               f"limit={r['limit_pct']}% {r['why']}".rstrip())
     for line in result["unplaced"]:
         _say(f"FAIL assembly {line}")

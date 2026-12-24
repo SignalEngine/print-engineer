@@ -217,6 +217,17 @@ def test_baseline_must_pass_its_own_interfaces(tmp_path, monkeypatch, capsys):
     assert "part.stl" in err and "socket" in err and "interfaces.json" in err
 
 
+@pytest.mark.parametrize("screw", [{}, {"at": None, "axis": None}, {"at": [0, 0]}, {"at": [0, 9, 0], "axis": "+x"}])
+def test_a_wrong_joint_in_the_baseline_is_not_blamed_on_the_candidates(tmp_path, monkeypatch, capsys, screw):
+    baseline, target, candidates = _setup(tmp_path, extra=("trim.stl",), interfaces={"part.stl": {}})
+    _write(baseline / "assembly.json", {"fixed": ["part.stl"], "steps": [{"add": ["part.stl", "trim.stl"]}], "hinges": {
+        "trim.stl": {"on": "part.stl", "point": [0, 0, 0], "axis": "x", "limit": 90}}})
+    _write(baseline / "mates.json", [{"a": "part.stl", "b": "trim.stl", "kind": "screw", "material": "PLA", **screw}])
+    monkeypatch.setattr(cover, "_child", lambda *_: pytest.fail("a stage ran"))
+    assert main(_command(baseline, target, candidates)) == 2
+    assert "cover: baseline: a hinge, screw, snap or glue row is wrong" in capsys.readouterr().err
+
+
 @pytest.mark.parametrize("styled", [True, False])
 def test_candidate_must_keep_every_baseline_part_byte_for_byte(tmp_path, monkeypatch, styled):
     baseline, target, candidates = _setup(tmp_path, ("a",), extra=("trim.stl",), interfaces={"part.stl": {}})
@@ -486,6 +497,7 @@ def _new_trim(*mates, glued=()):
     (_edit("assembly.json", lambda a: a["motion"]["trim.stl"].update(travel=1)), "trim.stl"),
     (_edit("assembly.json", lambda a: a.update(covers=["trim.stl"], motion={})), "trim.stl"),
     (_edit("assembly.json", lambda a: a.update(flex=[{"part": "part.stl"}])), "part.stl"),
+    (_edit("assembly.json", lambda a: a.update(hinges={"part.stl": {"limit": 90}})), "hinges of part.stl"),
     (_edit("assembly.json", lambda a: a["glued"].append(["part.stl", "trim.stl"])), "glued"),
     (lambda folder: (folder / "assembly.json").unlink(), "assembly.json"),
     (_edit("mates.json", lambda m: m.append({"a": "part.stl", "b": "trim.stl", "kind": "pivot-hold"})), "mates.json"),
@@ -494,6 +506,43 @@ def _new_trim(*mates, glued=()):
 ])
 def test_candidate_must_keep_what_the_baseline_assembly_says(tmp_path, change, words):
     assert words in (_source(tmp_path, change, _assembled) or "")
+
+
+@pytest.mark.parametrize(("key", "value"), [
+    ("hinges", []), ("hinges", None), ("motion", []), ("stock", []), ("glued", {}), ("fixed", 1), ("flex", {}), ("chains", 1)])
+def test_a_value_of_the_wrong_kind_is_named(tmp_path, key, value):
+    _write(tmp_path / "assembly.json", {"steps": [{"add": ["part.stl"]}], key: value})
+    with pytest.raises(ValueError, match=f"assembly.json: {key} is a"):
+        cover._assembly(tmp_path)
+
+
+@pytest.mark.parametrize("joint", [
+    {"kind": "snap"}, {"kind": "screw", "at": [0, 0, 0], "axis": "+x"},
+    {"kind": "screw", "at": [0, 9, 0], "axis": "+x"}, None])
+def test_new_trim_may_not_lock_a_hinged_part(tmp_path, joint):
+    """A lid clip or the pivot screw does not make lid and body one body; without a hinge the same joint does."""
+    def baseline(folder, hinged=True):
+        _assembled(folder)
+        _edit("assembly.json", lambda a: a.update(motion={}, **({"hinges": {"trim.stl": {
+            "on": "part.stl", "point": [0, 0, 0], "axis": "x", "limit": 90}}} if hinged else {})))(folder)
+        _edit("mates.json", lambda m: m.extend([{"a": "part.stl", "b": "trim.stl", **joint}] if joint else []))(folder)
+
+    change = _new_trim({"a": "trim.stl", "b": "new.stl", "kind": "glue"}, {"a": "part.stl", "b": "new.stl", "kind": "glue"},
+                       glued=[["trim.stl", "new.stl"]])
+    if joint and joint.get("at") == [0, 9, 0]:      # off the hinge line: the baseline itself is refused
+        with pytest.raises(ValueError, match="hinged, but joined to part.stl"):
+            _source(tmp_path / "hinged", change, baseline)
+    else:
+        assert "not one body in the baseline" in (_source(tmp_path / "hinged", change, baseline) or "")
+    still = _source(tmp_path / "still", change, lambda folder: baseline(folder, hinged=False))
+    assert still is None if joint else "not one body" in still
+
+
+def test_a_new_part_may_not_be_hinged(tmp_path):
+    def change(folder):
+        _new_trim()(folder)
+        _edit("assembly.json", lambda a: a.update(hinges={"new.stl": {"limit": 90}}))(folder)
+    assert "hinges of new.stl" in (_source(tmp_path, change, _assembled) or "")
 
 
 def test_candidate_may_add_trim_steps_mates_and_glue(tmp_path):
@@ -687,6 +736,54 @@ def test_candidate_must_keep_a_loose_obstacle(tmp_path):
 
     problem = _source(tmp_path, lambda folder: (folder / "desk.stl").unlink(), obstacle)
     assert problem and "desk.stl" in problem
+
+
+def test_a_loose_stl_with_a_generated_looking_name_reaches_the_motion_check(tmp_path):
+    """Only an STL is an obstacle, and style and cover write no STL under these names."""
+    folder, copy = tmp_path / "p", tmp_path / "copy"
+    folder.mkdir()
+    stls = [".cover-result-x.stl", ".look-target-x.STL", ".print-projects.stl", ".styled-stop.stl", "print-projects-previous-x.stl"]
+    for name in (*stls, ".styled-old", "look.png"):
+        (folder / name).write_bytes(b"x")
+    cover._copy_input(folder, copy)
+    assert sorted(p.name for p in copy.iterdir()) == stls
+    assert sorted(style._tree(str(copy))) == stls
+    problem = _source(tmp_path / "2", lambda f: (f / stls[3]).unlink(), lambda f: (f / stls[3]).write_bytes(b"stop"))
+    assert problem == ".styled-stop.stl: missing in the candidate; copy it from the baseline"
+
+
+@pytest.mark.parametrize("change", ["none", "buffer", "missing"])
+def test_a_gltf_part_is_compared_with_its_buffers(tmp_path, change):
+    def gltf(folder, size=20):
+        box = trimesh.creation.box([size] * 3)
+        box.unmerge_vertices()                      # a corner per face, with its normal: check merges them
+        box = trimesh.Trimesh(box.vertices, box.faces, vertex_normals=box.vertex_normals, process=False)
+        for name, data in trimesh.Scene(box).export(file_type="gltf", include_normals=True).items():
+            (folder / ("desk.gltf" if name == "model.gltf" else name)).write_bytes(data)
+        return folder / "desk.gltf"
+
+    def baseline(folder):
+        gltf(folder)
+        _edit("print.json", lambda p: p["parts"].update({"desk.gltf": {"up": [0, 0, 1]}}))(folder)
+
+    def candidate(folder):
+        text = (folder / "desk.gltf").read_bytes()
+        if change == "buffer":
+            gltf(folder, 10).write_bytes(text)      # the same .gltf over a smaller box
+        if change == "missing":
+            for path in folder.glob("*.bin"):
+                path.unlink()
+
+    problem = _source(tmp_path, candidate, baseline)
+    assert problem == (None if change == "none" else "desk.gltf: differs from the baseline; copy it from the baseline")
+
+
+@pytest.mark.parametrize("change", [{"steps": [{"add": [item]}]} for item in (3, ["part.stl"], {"pos": [0, 0, 0]}, {"part": 3})]
+                         + [{"flex": [row]} for row in ("part.stl", {}, {"part": 3})])
+def test_an_item_or_flex_row_without_a_part_name_is_named(tmp_path, change):
+    _write(tmp_path / "assembly.json", {"steps": [{"add": ["part.stl"]}], **change})
+    with pytest.raises(ValueError, match="assembly.json: (a step item|a flex row) must name a part"):
+        cover._assembly(tmp_path)
 
 
 @pytest.mark.parametrize("name, value", [

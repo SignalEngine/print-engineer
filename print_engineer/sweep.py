@@ -10,8 +10,16 @@ joined to it by "glued" pairs or passing snap or screw mates; the whole body of 
 other STL in the folder is present, at CAD size. Positions: every slop.STEP_MM below travel, plus travel - END_MM; contact within
 END_MM of travel is the end stop and is not judged. An overlap body counts as flex only when it lies wholly inside the
 box of a part it involves. Its depth is its extent on the entry's optional "bend_axis" ("x", "y" or "z"); without it,
-its smaller extent across the two axes that are not the motion axis.
-Known limits: gear drives are not simulated; a flex box cannot follow a moving part, so flex on one is an error.
+its smaller extent across the two axes that are not the motion axis. A turn moves in both of those, so an entry a hinge
+bends must have one.
+assembly.json "hinges" (hold.py) are turned after the slides, one row each: the hinged part and everything glued or
+screwed to it, from closed to "limit" degrees, everything else closed. Step: the angle that moves the group's farthest point slop.STEP_MM;
+the last END_MM of that point's arc is the end stop. A flex box on a turned part is in the closed position. Angles are
+the opening angle from closed. Snaps on what turns are ignored, a lid clip must release: one to a part away from the hinge's
+body gets a NOTE, and so does a press, print-in-place or pivot-hold mate. A screw on the hinge line between the hinged part and the part it is "on", or parts glued or screwed to them, is read as the pivot and gets
+a NOTE; off the line it holds the hinge shut, which is an error. So is a joint between a sliding part and one that turns.
+Known limits: gear drives are not simulated; a flex box cannot follow a sliding part, so flex on one is an error; one
+hinge turns at a time, everything else closed; the hinge pin's friction is not judged.
 shortcut: a contact shorter than slop.STEP_MM can be stepped over, shrink the step if parts get that thin."""
 import math
 import os
@@ -20,6 +28,9 @@ from print_engineer import strength
 from print_engineer import hold, slop
 
 END_MM = 0.01
+BOX_MM = 1e-4       # rounding allowed at the faces of a flex box: turning an overlap back moves it by less
+PIVOT_MM = 0.1      # how far a pivot screw may sit from the hinge line
+HOLDS = {"press": "pressed onto", "print-in-place": "linked to", "pivot-hold": "linked to"}   # mates that may carry a part along
 FLEX_KEYS = ("part", "box", "length_mm", "thickness_mm", "width_mm", "material", "layers", "repeated")
 
 
@@ -44,19 +55,17 @@ def _flex(entries, solids):
     return entries
 
 
-def _sweep(group, movers, motion, solids, flex):
-    axis, travel, sign = "xyz".index(motion["axis"]), motion["travel"], motion.get("sign", 1)
-    end = max(travel - END_MM, 0.0)
-    positions = {i * slop.STEP_MM for i in range(math.ceil(end / slop.STEP_MM))} | {end}
-    coupled = motion.get("coupled", [])
-    worst, jam = None, None     # worst = (strain / limit, at, depth, strain, limit)
-    for t in sorted(positions):
-        shift = [0.0, 0.0, 0.0]
-        shift[axis] = sign * t
+def _judge(group, skip, axis, positions, solids, flex):
+    """`axis` is the slide's, None for a turn. Put `group` at each of `positions` [(value, move, unmove)] against every other solid, less the pairs `skip` names.
+    move(solid) takes a part there; unmove(overlap) brings an overlap back to the drawn position, where the flex box of
+    a part in `group` is. -> (worst, jam): worst = (strain / limit, value, depth, strain, limit); jam = (value, name,
+    other, low, high), the first overlap outside every flex box."""
+    worst, jam = None, None
+    for value, move, unmove in positions:
         for name in group:
-            moved = solids[name].translate(shift)
+            moved = move(solids[name])
             for other, solid in solids.items():
-                if other in group or (name in movers and other in coupled):
+                if other in group or skip(name, other):
                     continue
                 overlap = moved ^ solid
                 if overlap.volume() <= slop.OVERLAP_MM3:
@@ -65,40 +74,169 @@ def _sweep(group, movers, motion, solids, flex):
                     if body.volume() <= slop.OVERLAP_MM3:
                         continue
                     bounds = body.bounding_box()
-                    low, high = bounds[:3], bounds[3:]
-                    inside = [f for f in flex if f["part"] in (name, other)
-                              and all(a >= b for a, b in zip(low, f["box"][0]))
-                              and all(a <= b for a, b in zip(high, f["box"][1]))]
+                    inside = []
+                    for f in flex:
+                        if f["part"] not in (name, other):
+                            continue
+                        box = unmove(body).bounding_box() if f["part"] in group else bounds
+                        if (all(a >= b - BOX_MM for a, b in zip(box[:3], f["box"][0]))
+                                and all(a <= b + BOX_MM for a, b in zip(box[3:], f["box"][1]))):
+                            inside.append((f, box))
                     if not inside:
-                        jam = jam or (f"jams at {motion['axis']} = {round(sign * t, 3)} mm: {name} into {other}, "
-                                      f"outside every flex box (overlap {[round(v, 2) for v in low]} to "
-                                      f"{[round(v, 2) for v in high]})")
+                        jam = jam or (value, name, other, [round(v, 2) for v in bounds[:3]],
+                                      [round(v, 2) for v in bounds[3:]])
                         continue
-                    for f in inside:
+                    for f, box in inside:
+                        hold._need("bend_axis" in f or axis is not None, f"flex on {f['part']}: a hinge bends it, give "
+                                   'its "bend_axis" ("x", "y" or "z": the way it bends)')
                         across = ["xyz".index(f["bend_axis"])] if "bend_axis" in f else [i for i in range(3) if i != axis]
-                        depth = min(high[i] - low[i] for i in across)
+                        depth = min(box[i + 3] - box[i] for i in across)
                         strain = strength.cantilever_strain_pct(depth, f["thickness_mm"], f["length_mm"])
                         limit = strength.STRAIN_LIMIT[f["material"]][f["repeated"]] * (0.5 if f["layers"] == "across" else 1)
                         if worst is None or strain / limit > worst[0]:
-                            worst = (strain / limit, t, depth, strain, limit)
-    numbers = {}
+                            worst = (strain / limit, value, depth, strain, limit)
+    return worst, jam
+
+
+def _numbers(worst):
+    return dict(depth_mm=round(worst[2], 3), strain_pct=round(worst[3], 3), limit_pct=worst[4]) if worst else {}
+
+
+def _positions(step, end):
+    return sorted({i * step for i in range(math.ceil(end / step))} | {end})
+
+
+def _sweep(group, movers, motion, solids, flex):
+    axis, travel, sign = "xyz".index(motion["axis"]), motion["travel"], motion.get("sign", 1)
+    coupled = motion.get("coupled", [])
+
+    def at(t):
+        shift = [0.0, 0.0, 0.0]
+        shift[axis] = sign * t
+        return t, lambda s: s.translate(shift), lambda s: s     # flex on a sliding part is refused: nothing to unmove
+
+    positions = [at(t) for t in _positions(slop.STEP_MM, max(travel - END_MM, 0.0))]
+    worst, jam = _judge(group, lambda name, other: name in movers and other in coupled, axis, positions, solids, flex)
+    numbers = _numbers(worst)
     if worst:
-        numbers = dict(at_mm=round(sign * worst[1], 3), depth_mm=round(worst[2], 3), strain_pct=round(worst[3], 3),
-                       limit_pct=worst[4])
-    why = [jam] if jam else []
+        numbers["at_mm"] = round(sign * worst[1], 3)
+    why = []
+    if jam:
+        t, name, other, low, high = jam
+        why.append(f"jams at {motion['axis']} = {round(sign * t, 3)} mm: {name} into {other}, "
+                   f"outside every flex box (overlap {low} to {high})")
     if worst and worst[0] > 1:
         why.append(f"flex feature over its strain limit at {motion['axis']} = {numbers['at_mm']} mm")
     return _row("+".join(sorted(group)), "; ".join(why), "FAIL" if why else "PASS", **numbers)
 
 
+def _turn(group, hinge, solids, flex):
+    axis, sign, point = "xyz".index(hinge["axis"]), hinge.get("sign", 1), hinge["point"]
+    across = [i for i in range(3) if i != axis]
+    radius = max(math.hypot(*(v[i] - point[i] for i in across))
+                 for name in group for v in solids[name].to_mesh().vert_properties[:, :3])
+
+    def about(solid, degrees):
+        turn = [0.0, 0.0, 0.0]
+        turn[axis] = degrees
+        return solid.translate([-c for c in point]).rotate(turn).translate(point)
+
+    def at(angle):
+        return angle, lambda s: about(s, sign * angle), lambda s: about(s, -sign * angle)
+
+    step = math.degrees(slop.STEP_MM / radius)
+    end = max(hinge["limit"] - math.degrees(END_MM / radius), 0.0)
+    worst, jam = _judge(sorted(group), lambda name, other: False, None, [at(t) for t in _positions(step, end)], solids, flex)
+    numbers, angle = _numbers(worst), round(worst[1], 3) if worst else None
+    why = []
+    if jam:
+        t, name, other, low, high = jam
+        why.append(f"jams at {round(float(t), 3)} deg: {name} into {other}, outside every flex box (overlap {low} to {high})")
+    if worst and worst[0] > 1:
+        why.append(f"flex feature over its strain limit at {angle} deg")
+    return dict(_row("+".join(sorted(group)) + " (hinge)", "; ".join(why), "FAIL" if why else "PASS", **numbers),
+                at_deg=angle)
+
+
+def _on_line(check, hinge):
+    """True when the screw of a mate result lies on the hinge line."""
+    axis = "xyz".index(hinge["axis"])
+    return check["axis"][-1] == hinge["axis"] and math.hypot(
+        *(check["at"][i] - hinge["point"][i] for i in range(3) if i != axis)) <= PIVOT_MM
+
+
 def bodies(solids, a, checks):
-    """{part: its body}. The one body rule, shared with view.py; sets a["snaps"] from the passing snap and screw mates."""
-    a["snaps"] = [[c["a"], c["b"]] for c in checks if c["kind"] in ("snap", "screw") and c["status"] == "PASS"]
+    """{part: its body}. The one body rule, shared with view.py and builds.py. Sets from the passing snap and screw mates:
+    a["snaps"], less the hinge pivots and the snaps on what turns; a["rigid"], the glued and screwed pairs;
+    a["hinge_notes"], [(hinged part, text)] for what was left out. Raises when a screw or snap locks a hinge."""
+    hinges = a.setdefault("hinges", {})
+    passing = [c for c in checks if c["status"] == "PASS"]
+    # a bracket may be screwed on: the pivot is looked for through every screw that is on no hinge line
+    firm = a["glued"] + [[c["a"], c["b"]] for c in passing
+                         if c["kind"] == "screw" and not any(_on_line(c, h) for h in hinges.values())]
+    stuck = {p: hold.glued_with(p, firm) for part, h in hinges.items() for p in (part, h["on"])}
+
+    # a post or an ear may be clipped on: it counts for the side it is clipped to. A clip between two firm bodies is a latch
+    known = set().union(*stuck.values())
+    clips = [[c["a"], c["b"]] for c in passing if c["kind"] == "snap" and not {c["a"], c["b"]} <= known]
+
+    def turns_on(c, part):
+        """True when the screw is the pivot of `part`: on the hinge line, one end on each side."""
+        if not _on_line(c, hinges[part]):
+            return False
+        on, ends = hinges[part]["on"], {c["a"], c["b"]}
+        one, other = (hold.glued_with(p, firm + clips) for p in (part, on))
+        if one & other:
+            hold._need(not ends & one or ends <= stuck[part] | stuck[on],
+                       f"{part}: the screw between {c['a']} and {c['b']} is on the hinge line, and a part there is clipped "
+                       "to both sides of the hinge: glue it to the side it stays with")
+            one, other = stuck[part], stuck[on]
+        return any(x in one and y in other for x, y in ((c["a"], c["b"]), (c["b"], c["a"])))
+
+    joins = [(c["kind"], [c["a"], c["b"]], {part for part in hinges if turns_on(c, part)} if c["kind"] == "screw" else set())
+             for c in passing if c["kind"] in ("snap", "screw")]
+    a["rigid"] = a["glued"] + [pair for kind, pair, pivot in joins if kind == "screw" and not pivot]
+    turning = {part: hold.glued_with(part, a["rigid"]) for part in hinges}
+    turns = set().union(*turning.values())
+    a["snaps"] = [pair for kind, pair, pivot in joins if not pivot and (kind == "screw" or not turns & set(pair))]
+    # a glue mate with no `glued` row turns nothing here, but the two still get glued
+    pasted = [[c["a"], c["b"]] for c in passing if c["kind"] == "glue"]
+    hold.hinge_bodies(a, a["rigid"] + pasted, a["rigid"] + pasted + a["snaps"], "joined")
+    for x, y in pasted:
+        for part, group in turning.items():
+            hold._need(len(group & {x, y}) != 1, f"{part}: turns, but {x} and {y} have a glue mate and no `glued` row in "
+                       "assembly.json: add the row, so both turn together")
+    for _, pair, pivot in joins:        # the pivot of one hinge may still hold another one shut
+        for part in set(hinges) - pivot if pivot else ():
+            hold._need(hinges[part]["on"] not in hold.glued_with(part, a["rigid"] + [pair]),
+                       f"{part}: hinged, but the screw between {pair[0]} and {pair[1]} joins it to {hinges[part]['on']}")
+    a["hinge_notes"] = []
+    held = joins + [(c["kind"], [c["a"], c["b"]], set()) for c in passing if c["kind"] in HOLDS]
+    for part, h in hinges.items():
+        base = hold.glued_with(h["on"], a["rigid"] + a["snaps"])
+        for kind, pair, pivot in held:
+            if part in pivot:
+                a["hinge_notes"].append((part, f"{pair[0]} is screwed to {pair[1]} on the hinge line: that screw is read as the pivot, use no second one"))
+            elif kind != "screw" and len(turning[part] & set(pair)) == 1 and not base & set(pair):
+                x, y = pair if pair[0] in turning[part] else pair[::-1]
+                a["hinge_notes"].append((part, f"{y} is {HOLDS.get(kind, 'clipped to')} {x} but not turned with it: glue them (`glued` and a passing `glue` mate) if it should turn"))
     return {p: set(g) for g in hold._groups(list(solids), a) for p in g}
 
 
+def free_slides(a, checks):
+    """Raise when a passing joint ties a sliding part to the fixed body or to a part that turns, pivots and lid clips
+    included: hold.py joins on every one of them, so such a slide would borrow its end stop from the other part."""
+    every = a["glued"] + [[c["a"], c["b"]] for c in checks if c["kind"] in ("snap", "screw") and c["status"] == "PASS"]
+    for part in a["motion"]:
+        tied = hold.glued_with(part, every)
+        hold._need(not tied & set(a["fixed"]), f"{part}: a moving part is glued or snapped to the fixed body")
+        turning = sorted(tied & set(a["hinges"]))
+        hold._need(not turning, f"{part}: a moving part is glued or snapped to {', '.join(turning)}, which turns; "
+                                "take that mate out")
+
+
 def run(folder, checks=()):
-    """`checks` are the mate results (passing snaps join bodies, as in hold.py). One row per moving body, then its NOTE rows; none without assembly.json (hold.py judges that). Any bad input is a FAIL row."""
+    """`checks` are the mate results (passing snaps join bodies, as in hold.py). One row per moving body, then its NOTE rows, then the same per hinge; none without assembly.json (hold.py judges that). Any bad input is a FAIL row."""
     if not os.path.exists(os.path.join(folder, "assembly.json")):
         return []
     try:
@@ -107,6 +245,7 @@ def run(folder, checks=()):
             solids[name] = slop.load(os.path.join(folder, name))
         flex = _flex(a.get("flex", []), solids)
         body = bodies(solids, a, checks)
+        free_slides(a, checks)
         fixed = set().union(*(body[p] for p in a["fixed"]))
         moving = set().union(*(body[p] for p in a["motion"]))
         hold._need(not any(f["part"] in moving for f in flex), "flex on a moving part is not followed")
@@ -117,7 +256,6 @@ def run(folder, checks=()):
             hold._need(type(motion.get("sign", 1)) is int and motion.get("sign", 1) in (1, -1), f"{part}: sign is 1 or -1")
             hold._need(type(motion.get("removable", False)) is bool, f"{part}: removable is true or false")
             group = body[part]
-            hold._need(not group & set(a["fixed"]), f"{part}: a moving part is glued or snapped to the fixed body")
             hold._need(all(a["motion"][p] == motion for p in group if p in a["motion"]),
                        f"two different motions in one body: {'+'.join(sorted(group))}")
             done |= group
@@ -129,6 +267,9 @@ def run(folder, checks=()):
             movers = group & set(a["motion"])
             rows.append(_sweep(group, movers, motion, solids, flex))
             rows += [_row(rows[-1]["part"], f"not swept against {c} (coupled drive)", "NOTE") for c in coupled]
+        for part, hinge in a["hinges"].items():
+            rows.append(_turn(hold.glued_with(part, a["rigid"]), hinge, solids, flex))
+            rows += [_row(rows[-1]["part"], text, "NOTE") for name, text in a["hinge_notes"] if name == part]
         return rows
     except Exception as e:  # fail closed
         return [_row("assembly.json", f"{type(e).__name__}: {e}")]
