@@ -1,8 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.7.3 (2026-12-25)
 
-- OrcaSlicer 2.5.4 packs its printer profiles. `doctor` said it was found, and slicing then stopped with "no profile for that printer". Now both say what is wrong, and the README has the three commands that make it work.
+- OrcaSlicer 2.5.0 and newer pack their printer profiles. `doctor` said it was found, and slicing then stopped with "no profile for that printer". Now both say what is wrong, and the README has the three commands that make it work.
+- `slice_gate` with full paths to your own three profiles does not need OrcaSlicer's profile folder.
+- The install now asks for manifold3d 4.0.0 or newer. It accepted 3.5, but one example and the drawing guide need 4.0.
 
 ## 0.7.2 (2026-12-24)
 

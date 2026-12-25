@@ -166,7 +166,8 @@ def main():
     a = ap.parse_args()
 
     problem = orca.problem(ORCA_BIN, PROFILES_ROOT)
-    if problem:
+    own = all(p and os.path.isfile(p) for p in (a.machine, a.process, a.filament))     # full paths need no profile folder
+    if problem and not (ORCA_BIN and own):
         print(problem)
         sys.exit(2)
 

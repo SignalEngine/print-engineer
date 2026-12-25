@@ -644,8 +644,8 @@ Get it from the [OrcaSlicer releases](https://github.com/SoftFever/OrcaSlicer/re
 `orca-slicer` on your PATH, else the macOS app in `/Applications`. Otherwise (a Linux AppImage, say)
 `export ORCA_SLICER=/path/to/orca-slicer`. `print-engineer doctor` confirms it.
 
-**OrcaSlicer 2.5.4 and newer** pack their printer profiles into `.opc` files, which print-engineer cannot read. Get the
-open files of the same version once (about 120 MB), and keep `ORCA_PROFILES` set:
+**OrcaSlicer 2.5.0 and newer** pack their printer profiles into `.opc` files, which print-engineer cannot read. Get the
+open files of the same version once (about 120 MB; change `v2.5.4` to yours), and keep `ORCA_PROFILES` set:
 
 ```bash
 git clone --depth 1 --branch v2.5.4 --filter=blob:none --sparse https://github.com/OrcaSlicer/OrcaSlicer.git ~/orca-profiles
