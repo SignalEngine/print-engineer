@@ -99,6 +99,10 @@ def rows():
 def main():
     for name, version in rows():
         print(f"found   {name}: {version}" if version else f"missing {name}: {MISSING[name]}")
+    binary = orca.find()
+    problem = binary and orca.problem(binary, orca.profiles_root(binary))
+    if problem:
+        print(problem, file=sys.stderr)
     return 0
 
 

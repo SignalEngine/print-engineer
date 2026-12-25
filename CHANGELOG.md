@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- OrcaSlicer 2.5.4 packs its printer profiles. `doctor` said it was found, and slicing then stopped with "no profile for that printer". Now both say what is wrong, and the README has the three commands that make it work.
+
 ## 0.7.2 (2026-12-24)
 
 - `check` gives a note when only its clip holds a hinged lid (`hold step=lid_open`): right for a snap-in hinge, wrong when the clip is a latch. Limit: a clip drawn with a real hook can still hide it.

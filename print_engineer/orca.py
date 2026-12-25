@@ -7,6 +7,9 @@ MAC_APP = "/Applications/OrcaSlicer.app/Contents/MacOS/OrcaSlicer"
 INSTALL = ("OrcaSlicer not found: install it from https://github.com/SoftFever/OrcaSlicer/releases, "
            "then set ORCA_SLICER or pass --orca PATH")
 
+PACKED = ("OrcaSlicer 2.5.4 and newer pack their printer profiles, which print-engineer cannot read. Get the open files, "
+          "then set ORCA_PROFILES to their resources/profiles folder: see 'OrcaSlicer 2.5.4 and newer' in the README")
+
 
 def find():
     """The OrcaSlicer program, or None. A path given in ORCA_SLICER that is not there is not replaced by another."""
@@ -34,4 +37,7 @@ def problem(binary, profiles):
         return INSTALL
     if not os.path.isdir(os.path.join(profiles, "BBL")):
         return "OrcaSlicer profiles not found: set ORCA_PROFILES to its resources/profiles folder"
+    if not os.path.isdir(os.path.join(profiles, "BBL", "machine")):     # 2.5.4 ships BBL.opc and only pictures in BBL
+        return PACKED if os.path.isfile(os.path.join(profiles, "BBL.opc")) else (
+            "OrcaSlicer profiles are not complete: set ORCA_PROFILES to a full resources/profiles folder")
     return None
