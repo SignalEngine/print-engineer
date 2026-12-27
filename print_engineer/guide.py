@@ -17,7 +17,7 @@ from collections import Counter
 import numpy
 import trimesh
 
-from print_engineer import check, fits, hold, jobs, render, report, screws, slop
+from print_engineer import check, fits, hold, jobs, render, report, screws
 
 FPS = 8
 SLIDE_FRAMES = 12                                        # 1.5 s per part
@@ -61,7 +61,7 @@ def plan(folder):
     style = check._read_json(folder, "print-engineer.json") or {}
     written = check._read_json(folder, "assembly.json")["steps"]
     error = fits.printer_error()
-    printed = {p: s if p.startswith("bought:") else slop.shrink(s, error) for p, s in solids.items()}     # as hold.py
+    printed = hold.printed_size(solids, error)
     lead = _lead(solids)
     out, placed = [], {}
     for number, (added, down) in enumerate(steps, 1):

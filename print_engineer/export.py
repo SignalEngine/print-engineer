@@ -20,6 +20,10 @@ class InputError(ValueError):
     pass
 
 
+class TimedOut(RuntimeError):
+    pass
+
+
 @contextlib.contextmanager
 def _lock(path):
     """Persistent sibling advisory lock; never unlink it (Windows flock pattern mirrors bought.py)."""
@@ -115,6 +119,8 @@ def _winner(folder, parts, label):
         if not isinstance(rowset, dict):
             raise InputError(f"sweep.json has no winner for {name}; rerun slice-sweep")
         i, rows = rowset.get("winner"), rowset.get("rows")
+        if i is None and isinstance(rows, list) and any(isinstance(r, dict) and r.get("status") == "TIMEOUT" for r in rows):
+            raise TimedOut(f"TIMEOUT {name}: slice-sweep ran out of time and has no winner; rerun slice-sweep")
         if type(i) is not int or i < 0 or not isinstance(rows, list) or i >= len(rows):
             raise InputError(f"sweep.json winner index invalid for {name}; rerun slice-sweep")
         row = rows[i]
@@ -238,9 +244,9 @@ def _one(folder, name, source, settings, profiles, index, scratch):
     if shutil.which("xvfb-run"):
         cmd = [shutil.which("xvfb-run"), "-a", *cmd]
     try:
-        result = subprocess.run(cmd, cwd=part_dir, capture_output=True, text=True, timeout=300)
+        result = subprocess.run(cmd, cwd=part_dir, capture_output=True, text=True, timeout=printable.TIMEOUT_S)
     except subprocess.TimeoutExpired as e:
-        raise RuntimeError(f"{name}: OrcaSlicer timed out after 300 seconds") from e
+        raise TimedOut(f"TIMEOUT {name}: OrcaSlicer timed out after {printable.TIMEOUT_S} seconds") from e
     if result.returncode:
         detail = " ".join((result.stderr or result.stdout).split())[-500:]
         raise RuntimeError(f"{name}: OrcaSlicer export failed ({result.returncode}): {detail}")
@@ -301,6 +307,9 @@ def main(folder, printer=None):
     except (printers.SetupError, FileNotFoundError) as e:
         print(str(e), file=sys.stderr)
         return 2
+    except TimedOut as e:
+        print(f"{e}\n{printable.more_time()}", file=sys.stderr)
+        return 3
     except Exception as e:
         print(str(e), file=sys.stderr)
         return 1

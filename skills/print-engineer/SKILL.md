@@ -3,7 +3,7 @@ name: print-engineer
 description: Check fit, motion, retention, supports, and appearance before printing 3D assemblies. Use before printing an assembly; when printed parts rattle, jam, fall apart or need supports; when restyling an existing part's cover.
 ---
 
-Written for print-engineer 0.7.3. Use before printing a 3D-printed assembly, or when printed parts rattle, jam, fall apart or need supports: checks fit at printed size, what holds each part, motion, and real slicer supports.
+Written for print-engineer 0.7.4. Use before printing a 3D-printed assembly, or when printed parts rattle, jam, fall apart or need supports: checks fit at printed size, what holds each part, motion, and real slicer supports.
 
 # print-engineer
 
@@ -144,6 +144,9 @@ printer and Orca options before changing the mesh. Keep print.json as a regular 
 one repair and rerun `finish`. If the report is missing/stale, the failure is about metadata or setup, or Orca reports a slicing/tool
 error, stop and report the cause instead of changing geometry. Any setup error (exit 2) or failure at `slice-sweep`,
 `export`, `guide`, or `view` also stops the workflow.
+
+Exit 3 means out of time, not a fault: never change the design's shape for it. If `check` gave a note that a mesh is too fine,
+export that part coarser; else rerun `finish` with `--time-limit 900`. If it stops with exit 3 again, report that and stop.
 
 After each geometry repair, rerun `finish` from the beginning. Allow the initial attempt and at most three repairs.
 If the third repair's rerun still fails, report its remaining FAIL rows and stop. Never edit fit-table values or

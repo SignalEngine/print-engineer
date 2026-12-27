@@ -309,7 +309,7 @@ def main():
                 ]
                 if shutil.which("xvfb-run"):
                     base_cmd = ["xvfb-run", "-a"] + base_cmd
-                base_proc = subprocess.run(base_cmd, cwd=outdir, capture_output=True, text=True, timeout=120)
+                base_proc = subprocess.run(base_cmd, cwd=outdir, capture_output=True, text=True, timeout=1200)
                 base_gcode_path = os.path.join(base_out, "plate_1.gcode")
                 if base_proc.returncode == 0 and os.path.exists(base_gcode_path):
                     base_gcode = open(base_gcode_path, "r", errors="ignore").read()

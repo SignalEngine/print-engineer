@@ -82,6 +82,9 @@ def main(path, printer=None, write=False):
               f"{r['height_mm']}  {r['reason']}".rstrip())
     best = rows[0]
     if best["status"] != "PASS":
+        if any(r["status"] == "TIMEOUT" for r in rows):
+            print(f"TIMEOUT: no pose passed in time\n{printable.more_time()}")
+            return 3
         print("FAIL: no pose prints without a problem")
         return 1
     print("print.json: " + json.dumps({os.path.basename(path): {"up": best["up"]}}))

@@ -43,7 +43,7 @@ def _preflight(stage, folder):
     return None
 
 
-def run(folder, printer=None, orca=None):
+def run(folder, printer=None, orca=None, time_limit=None):
     problem = around.error(folder)
     if problem:
         print(f"finish stopped (exit 2): {problem}", file=sys.stderr, flush=True)
@@ -56,6 +56,8 @@ def run(folder, printer=None, orca=None):
                 command.append(f"--printer={printer}")
             if orca:
                 command.append(f"--orca={orca}")
+            if time_limit:
+                command.append(f"--time-limit={time_limit}")
 
         command.extend(("--", folder))
         kwargs = {}
@@ -79,8 +81,9 @@ def run(folder, printer=None, orca=None):
 
         code = result.returncode
         if code:
-            mapped = code if code in (1, 2) else (1 if code < 0 else 2)
-            print(f"finish: {stage} stopped (exit {code})", file=sys.stderr, flush=True)
+            mapped = code if code in (1, 2, 3) else (1 if code < 0 else 2)
+            print(f"finish: {stage} stopped (exit {code})" + (": out of time, no fault found" if code == 3 else ""),
+                  file=sys.stderr, flush=True)
             return mapped
 
     print("finish: done", flush=True)

@@ -291,7 +291,9 @@ solids and the `mates.json` and `assembly.json` rows that check them. To export 
 | `print-engineer builds <folder> [--out DIR]` | writes a Claude 3D Builds project to `DIR/project/` (default `<folder>/3d-builds`): the parts in place, with hinges, slides and glue as joints. It checks nothing |
 | `print-engineer doctor` | says which tools are installed |
 
-The program is `.venv/bin/print-engineer`. Exit code 0 is a pass, 1 is a failed check, 2 is a setup or input problem.
+The program is `.venv/bin/print-engineer`. Exit code 0 is a pass, 1 is a failed check, 2 is a setup or input problem, 3 is out of time.
+
+Each part has 300 seconds for its print check, and each row of `slice-sweep` has the same (a row without supports has it twice: once to judge, once to weigh). When that runs out and nothing else is wrong, the result is `TIMEOUT` with exit code 3: it says nothing against the design. Export the part with a coarser mesh (`check` gives a note when it is far too fine), or give more time with `--time-limit SECONDS` (up to 1200) on `printable`, `orient`, `slice-sweep`, `export`, `finish` or `cover`. In `cover`, a candidate that runs out of time is an `error` row with that reason, and the exit code is 2.
 
 Big or new requests need research before drawing: find five proven designs, choose from 2-3 approaches with the user, and record sourced part sizes and calculations. The skill's `references/research.md` has the steps and a project record template. Add a measured or documented bought part with `print-engineer bought add motor --size 20 10 5 --source datasheet --ref "<datasheet URL>"`; user parts are stored in your config folder and never change the shipped registry.
 

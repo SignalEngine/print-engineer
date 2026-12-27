@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.7.4 (2026-12-27)
+
+- Running out of time is no longer a FAIL. `printable`, `orient`, `slice-sweep`, `export` and `finish` say `TIMEOUT` and exit 3 when the time limit is the only problem. A real fault beside a timeout is still a FAIL.
+- `--time-limit SECONDS` (1 to 1200, default 300) on those commands and on `cover`.
+- `slice-sweep` with a winner gives a note when other rows ran out of time.
+- `slice-sweep` makes each slice once. It made some of them two or three times. The rows and the winner are the same.
+- `check` and `guide` are much faster. They made each part smaller by the printer error up to three times, and also when it was the only part. On a vase with 10,000 triangles `check` went from 40 seconds to 1.
+- `check` gives a note for a mesh far finer than its shape needs, because that makes every stage slow.
+
 ## 0.7.3 (2026-12-25)
 
 - OrcaSlicer 2.5.0 and newer pack their printer profiles. `doctor` said it was found, and slicing then stopped with "no profile for that printer". Now both say what is wrong, and the README has the three commands that make it work.

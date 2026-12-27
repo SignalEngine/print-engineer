@@ -1,9 +1,23 @@
-"""print-engineer <command>. Exit 0 pass, 1 a check failed, 2 setup or input problem (one line on stderr)."""
+"""print-engineer <command>. Exit 0 pass, 1 a check failed, 2 setup or input problem (one line on stderr),
+3 the time limit ran out before a check could finish."""
 import argparse
 import os
 import sys
 
 from print_engineer import __version__
+
+
+TIME_LIMIT = "stop one part's slices after this long, 1 to 1200 (default 300); exit 3 then means out of time, not a fault"
+
+
+def _seconds(text):
+    value = int(text)
+    if not 1 <= value <= 1200:      # slice_gate.py stops any slice at 1200 s
+        raise ValueError
+    return value
+
+
+_seconds.__name__ = "number of seconds from 1 to 1200"     # argparse names it in its error
 
 
 def _parser():
@@ -24,14 +38,17 @@ def _parser():
     for c in slicing:
         c.add_argument("--printer", help='a project .3mf, or a printer name such as "Prusa MK4"')
         c.add_argument("--orca", help="path to the OrcaSlicer program")
+        c.add_argument("--time-limit", type=_seconds, metavar="SECONDS", help=TIME_LIMIT)
     slicing[1].add_argument("--write", action="store_true", help="save the winner in the folder's print.json")
     slicing[2].add_argument("--part", help="sweep only this part; the others in sweep.json are kept")
     export = command("export", "export editable OrcaSlicer project plates")
     export.add_argument("--printer", help='a project .3mf, or a printer name such as "Prusa MK4"')
     export.add_argument("--orca", help="path to the OrcaSlicer program")
+    export.add_argument("--time-limit", type=_seconds, metavar="SECONDS", help=TIME_LIMIT)
     finish = command("finish", "run every post-drawing check and output")
     finish.add_argument("--printer", help='a project .3mf, or a printer name such as "Prusa MK4"')
     finish.add_argument("--orca", help="path to the OrcaSlicer program")
+    finish.add_argument("--time-limit", type=_seconds, metavar="SECONDS", help=TIME_LIMIT)
     command("probe", "report what is in a folder; judges nothing")
     command("guide", "write assembly instructions and an animation")
     look = command("look", "write look.png: the assembly and each part from several sides, to open and read")
@@ -42,6 +59,8 @@ def _parser():
     cover.add_argument("--candidate", required=True, action="append", help="complete assembly with style.json (repeatable)")
     cover.add_argument("--printer", help='a project .3mf, or a printer name such as "Prusa MK4"')
     cover.add_argument("--orca", help="path to the OrcaSlicer program")
+    cover.add_argument("--time-limit", type=_seconds, metavar="SECONDS",
+                       help="stop one part's slices after this long, 1 to 1200 (default 300); that candidate is then an error row")
     command("view", "write view.glb and print a viewer link")
     builds = command("builds", "write a Claude 3D Builds project of an assembly folder")
     builds.add_argument("--out", help="folder that gets project/ (default: <folder>/3d-builds)")
@@ -100,6 +119,9 @@ def _run(a):
         fits.read_user(fits.user_path())      # a wrong user fit file stops here, before any work
     if a.command in ("printable", "orient", "slice-sweep", "export", "finish") and a.orca:
         os.environ["ORCA_SLICER"] = a.orca      # before slice_gate is imported; its subprocesses inherit it
+    if a.command in ("printable", "orient", "slice-sweep", "export") and a.time_limit:
+        from print_engineer import printable
+        printable.TIMEOUT_S = a.time_limit
     if a.command == "check":
         from print_engineer import check
         return check.main(a.folder, view=os.environ.get("ENG_VIEW") != "0")
@@ -117,7 +139,7 @@ def _run(a):
         return export.main(a.folder, a.printer)
     if a.command == "finish":
         from print_engineer import finish
-        return finish.run(a.folder, a.printer, a.orca)
+        return finish.run(a.folder, a.printer, a.orca, a.time_limit)
     if a.command == "orient":
         from print_engineer import orient
         return orient.main(a.stl, a.printer, a.write)
@@ -151,7 +173,7 @@ def _run(a):
         return style.main(a.folder)
     if a.command == "cover":
         from print_engineer import cover
-        return cover.main(a.assembly, a.target, a.candidate, a.printer, a.orca)
+        return cover.main(a.assembly, a.target, a.candidate, a.printer, a.orca, a.time_limit)
     if a.command == "builds":
         from print_engineer import builds
         return builds.main(a.folder, a.out)

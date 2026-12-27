@@ -93,9 +93,9 @@ def test_cli_accepts_export_style_printer_and_orca_options(tmp_path, monkeypatch
 
     monkeypatch.setenv("ORCA_SLICER", os.environ.get("ORCA_SLICER", ""))
     seen = []
-    monkeypatch.setattr(finish, "run", lambda folder, printer=None, orca=None: seen.append((folder, printer, orca)) or 0)
-    assert cli.main(["finish", str(tmp_path), "--printer", "Prusa MK4", "--orca", "/opt/orca"]) == 0
-    assert seen == [(str(tmp_path), "Prusa MK4", "/opt/orca")]
+    monkeypatch.setattr(finish, "run", lambda *args: seen.append(args) or 0)
+    assert cli.main(["finish", str(tmp_path), "--printer", "Prusa MK4", "--orca", "/opt/orca", "--time-limit", "900"]) == 0
+    assert seen == [(str(tmp_path), "Prusa MK4", "/opt/orca", 900)]
     assert capsys.readouterr().out == ""
 
 

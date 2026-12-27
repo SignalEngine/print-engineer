@@ -11,7 +11,9 @@ Known limits: knife edges and wedges are NOT judged (their two faces are not opp
 WALL_THIN_COUNT samples is missed. Needs embreex (pip install embreex): without it every wall FAILs.
 Parts linked by a print-in-place or pivot-hold mate are one job (jobs.py): sliced as one mesh in place, row keyed
 "a.stl+b.stl", failing rows end with the job size; walls stay per part. Cut stock (assembly.json "stock") is a NOTE.
-Prints one line per part and per wall, writes <folder>/printable.json, exit 0 only if every part and wall passes."""
+TIMEOUT is its own result: the time limit (--time-limit) ran out and no fault was found, so nothing is said about the part.
+Prints one line per part and per wall, writes <folder>/printable.json. Exit 0 = every part and wall passes, 1 = a fault,
+3 = no fault, but time ran out."""
 import contextlib
 import json
 import math
@@ -75,9 +77,9 @@ def _oriented(path, up, out):
     return rotation, shift
 
 
-def _slice(deadline, stl, why, *flags, spots=None):
+def _slice(deadline, stl, why, *flags, spots=None, run=None):
     """The support block count, or None with the slicer fault appended to `why`. `spots` collects the support spots."""
-    code, out = _run(deadline, SLICE_GATE, stl, "--supports", "tree", *flags)
+    code, out = (run or _run)(deadline, SLICE_GATE, stl, "--supports", "tree", *flags)
     if spots is not None:
         spots += support_spots.parse(out)
     found = re.search(r"^support feature blocks: (\d+)$", out, re.MULTILINE)
@@ -88,17 +90,18 @@ def _slice(deadline, stl, why, *flags, spots=None):
     return int(found.group(1)) if found else None
 
 
-def check_part(path, entry, listed, profile=()):
+def check_part(path, entry, listed, profile=(), run=None):
     """`listed` is the declared reason when the part may have supports, else None. `profile` is slice_gate's
-    --machine/--process/--filament arguments (printers.py); empty means its default."""
+    --machine/--process/--filament arguments (printers.py); empty means its default. `run` stands in for _run."""
+    run = run or _run
     blocks = free = bed = span = None
-    why, spots = [], []
+    why, spots, late = [], [], False
     deadline = time.monotonic() + TIMEOUT_S      # one budget per part, for both scripts and the spans
     try:
         with tempfile.TemporaryDirectory() as work:
             stl = os.path.join(work, "part.stl")
             turn = _oriented(path, entry["up"], stl)
-            found = re.search(r"bed contact: (\d+) mm\^2", _run(deadline, VERIFY, stl)[1])    # its exit code judges other things
+            found = re.search(r"bed contact: (\d+) mm\^2", run(deadline, VERIFY, stl)[1])    # its exit code judges other things
             if not found:
                 why.append("verify_model.py gave no bed contact figure")
             else:
@@ -107,10 +110,10 @@ def check_part(path, entry, listed, profile=()):
                     why.append(f"bed contact {bed} mm2 < {BED_MIN_MM2} ({BED_SOURCE})")
             faults = len(why)
             flags = jobs.slice_flags(entry)      # the part's own walls and infill, as slice-sweep and export use them
-            blocks = _slice(deadline, stl, why, *flags, *profile)
+            blocks = _slice(deadline, stl, why, *flags, *profile, run=run)
             judge = len(why) == faults and blocks > 0 and listed is None    # tree supports: is it only bridges?
             if judge:
-                free = _slice(deadline, stl, why, "--bridges-free", *flags, *profile, spots=spots)
+                free = _slice(deadline, stl, why, "--bridges-free", *flags, *profile, spots=spots, run=run)
                 judge = len(why) == faults
             if judge and free != 0:     # no spans: a badly turned large part needs about 12 GB to measure them
                 why.append(f"needs supports ({blocks} tree / {free} bridges-free blocks)")
@@ -127,8 +130,9 @@ def check_part(path, entry, listed, profile=()):
                 elif span > BRIDGE_MAX_MM + SAMPLE_MM:
                     why.append(f"bridge {span} mm > {BRIDGE_MAX_MM} (FDM design rules: clean to ~10 mm)")
             if time.monotonic() > deadline:      # the spans run in-process: nothing else can cut them off
-                why.append(f"timeout after {TIMEOUT_S} s")
+                raise subprocess.TimeoutExpired("bridge spans", TIMEOUT_S)
     except subprocess.TimeoutExpired:
+        late = not why       # a fault found before the time ran out is still a fault
         why.append(f"timeout after {TIMEOUT_S} s")
     except Exception as e:  # fail closed
         why.append(f"{type(e).__name__}: {e}")
@@ -136,8 +140,8 @@ def check_part(path, entry, listed, profile=()):
         spots = support_spots.to_design(spots, *turn) if spots else None
     except Exception as e:  # fail closed: a sliced file we cannot read back is not trusted
         why.append(f"support spots: {type(e).__name__}: {e}")
-        spots = None
-    return _result("; ".join(why) if why else listed or "", "FAIL" if why else "PASS", blocks, bed, span, free, spots)
+        spots, late = None, False
+    return _result("; ".join(why) if why else listed or "", "TIMEOUT" if late else "FAIL" if why else "PASS", blocks, bed, span, free, spots)
 
 
 def check_wall(path, seed=0):
@@ -184,6 +188,17 @@ def _declared(folder):
     return [n for n in dict.fromkeys(names) if not n.startswith("bought:")]
 
 
+def overall(statuses):
+    """PASS when all pass, TIMEOUT when the only thing missing is time, else FAIL."""
+    left = set(statuses) - {"PASS"}
+    return "PASS" if not left else "TIMEOUT" if left == {"TIMEOUT"} else "FAIL"
+
+
+def more_time():
+    return (f"TIMEOUT is not a fault in the design: the {TIMEOUT_S} s limit ran out. Try a coarser mesh, a quieter computer "
+            "or a higher --time-limit")
+
+
 def run(folder, profile=()):
     """Jobs (jobs.py) are sliced, parts are wall-checked. A cut-stock part is not printed: it is a NOTE."""
     results, notes = {}, []
@@ -222,7 +237,7 @@ def run(folder, profile=()):
                 row = _result(f"{type(e).__name__}: {e}")
             results[job["name"]] = row
     walls = {name: check_wall(os.path.join(folder, name)) for name in entries}
-    status = "PASS" if all(r["status"] == "PASS" for r in [*results.values(), *walls.values()]) else "FAIL"
+    status = overall([r["status"] for r in [*results.values(), *walls.values()]])
     return {"status": status, "parts": results, "walls": walls, "notes": notes}
 
 
@@ -263,7 +278,9 @@ def main(folder, printer=None):
     report.write_text(os.path.join(folder, "printable.json"), json.dumps(result, indent=1))
     print(f"{result['status']}: {sum(r['status'] == 'PASS' for r in result['parts'].values())}/{len(result['parts'])} "
           "parts printable")
-    return 0 if result["status"] == "PASS" else 1
+    if result["status"] == "TIMEOUT":
+        print(more_time())
+    return {"PASS": 0, "TIMEOUT": 3}.get(result["status"], 1)
 
 
 if __name__ == "__main__":

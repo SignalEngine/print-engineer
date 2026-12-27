@@ -19,6 +19,7 @@ holding rows, ways in and drop checks ignore it.
 swept like any part but never printed.
 A step may also carry "tools", "consumables" (lists of text) and "note" (text): only guide.py reads them.
 STLs are relative to the folder and already in the assembled pose."""
+import hashlib
 import json
 import math
 import os
@@ -47,6 +48,26 @@ SNAP_KEYS = ("feature", "length_mm", "thickness_mm", "width_mm", "material", "la
 
 def row(step, part, direction, travel=None, held_by=(), status="FAIL", **why):
     return dict(step=step, part=part, direction=direction, travel=travel, held_by=list(held_by), status=status, **why)
+
+
+_shrunk = {}     # {(mesh, error): solid}: one check asks for the same parts up to three times
+
+
+def printed_size(solids, error):
+    """{id: solid at its printed size}; bought parts keep theirs. A part alone meets nothing, so it stays as drawn: on a
+    fine mesh the shrink takes minutes."""
+    if len(solids) == 1:
+        return dict(solids)
+    out = {}
+    for name, solid in solids.items():
+        if not name.startswith("bought:"):
+            mesh = solid.to_mesh64()
+            key = (hashlib.sha256(np.asarray(mesh.vert_properties).tobytes() + np.asarray(mesh.tri_verts).tobytes()).digest(), error)
+            if key not in _shrunk:
+                _shrunk[key] = slop.shrink(solid, error)
+            solid = _shrunk[key]
+        out[name] = solid
+    return out
 
 
 def _hits(solid, others):
@@ -446,7 +467,7 @@ def run(folder, checks=()):
         anchors = ["+".join(g) for g in _groups(list(solids), a) if any(p in a["fixed"] for p in g)]
         _need(len(anchors) == 1, f"there must be one fixed body, found {len(anchors)}: {', '.join(anchors)}".rstrip(": "))
         error = fits.printer_error()
-        printed = {p: s if p.startswith("bought:") else slop.shrink(s, error) for p, s in solids.items()}
+        printed = printed_size(solids, error)
         for n, (added, down) in enumerate(steps, 1):
             present |= set(added)
             rows += _push(n, _bodies(printed, a, present), down)
@@ -516,7 +537,7 @@ def ways_in(folder, checks=()):
         return []
     try:
         error = fits.printer_error()
-        printed = {p: s if p.startswith("bought:") else slop.shrink(s, error) for p, s in solids.items()}
+        printed = printed_size(solids, error)
         snaps = [(c["a"], c["b"]) for c in checks if c["kind"] == "snap" and c["status"] == "PASS"]
         rows, placed = [], {}
         together = jobs.joined(folder)      # print-in-place / pivot-hold parts go in as one body
@@ -590,7 +611,7 @@ def _chain(c, solids):
         _need(axis in ("x", "y", "z"), 'axis is "x", "y" or "z"')
         _need(type(limit) in (int, float) and 0 <= limit < math.inf, "limit_mm must be a number, 0 or more")
         error = fits.printer_error()
-        printed = {p: solids[p] if p.startswith("bought:") else slop.shrink(solids[p], error) for p in ids}
+        printed = printed_size({p: solids[p] for p in ids}, error)
         total, loose = 0.0, []
         for x, y in zip(ids, ids[1:]):
             _need(x != y, f"{x} is next to itself")

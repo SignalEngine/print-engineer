@@ -470,7 +470,8 @@ def _judge(project, folder, base, info, interfaces, row, publication, look_optio
         print(f"cover: {row['name']}: {stage}", flush=True)
         code = _child(stage, source, *options)
         if code:
-            row.update(status="failed" if code == 1 else "error", exit_code=code)
+            row.update(status="failed" if code == 1 else "error", exit_code=code,
+                       reason="out of time, no fault found: raise --time-limit" if code == 3 else None)
             return None
         problem = _blocked_opening(project, styled, base_parts, info, interfaces) if stage == "check" else None
         if problem:
@@ -481,7 +482,7 @@ def _judge(project, folder, base, info, interfaces, row, publication, look_optio
     return score
 
 
-def _evaluate(project, target, candidates, publication, printer, orca, interfaces, infos, base):
+def _evaluate(project, target, candidates, publication, printer, orca, interfaces, infos, base, time_limit=None):
     look_options = (f"--target={target}",)
     print("cover: baseline look", flush=True)
     code = _child("look", project, *look_options)
@@ -490,7 +491,7 @@ def _evaluate(project, target, candidates, publication, printer, orca, interface
     best, baseline = _measure(project, publication, Path("baseline/look-target"))
     report = {"baseline": baseline, "candidates": [], "selected": None}
     winner, errors, top = None, [], best
-    print_options = [f"--{key}={value}" for key, value in (("printer", printer), ("orca", orca)) if value is not None]
+    print_options = [f"--{key}={value}" for key, value in (("printer", printer), ("orca", orca), ("time-limit", time_limit)) if value is not None]
     for (name, folder), info in zip(candidates, infos):
         row = dict(name=name, stage=None, status=None, exit_code=None, reason=None,
                    total=None, views=None, overlays=None, improvement=None)
@@ -525,7 +526,7 @@ def _evaluate(project, target, candidates, publication, printer, orca, interface
     return report["selected"], errors
 
 
-def _run(folder, target, candidates, printer, orca):
+def _run(folder, target, candidates, printer, orca, time_limit=None):
     folder, target, candidates = _inputs(folder, target, candidates)
     output = folder / RESULT
     owned.check(output, "cover", RESULT)
@@ -551,7 +552,7 @@ def _run(folder, target, candidates, printer, orca):
             publication = Path(staging) / RESULT
             publication.mkdir()
             selected, errors = _evaluate(work / "baseline", work / "target", projects, publication, printer, orca,
-                                         interfaces, infos, base)
+                                         interfaces, infos, base, time_limit)
             owned.write(publication, "cover")
             owned.replace(output, "cover", RESULT, publication, mode=0o700)      # it shows files from every input
     print(f"cover: selected {selected}" if selected is not None else "cover: baseline remains best")
@@ -560,9 +561,9 @@ def _run(folder, target, candidates, printer, orca):
     return 2 if errors else 0
 
 
-def main(folder, target, candidates, printer=None, orca=None):
+def main(folder, target, candidates, printer=None, orca=None, time_limit=None):
     try:
-        return _run(folder, target, candidates, printer, orca)
+        return _run(folder, target, candidates, printer, orca, time_limit)
     except Exception as error:
         print(f"cover: {error}".splitlines()[0], file=sys.stderr)
         return 2

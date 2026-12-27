@@ -28,6 +28,7 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 from print_engineer import around, bought, fits, hold, jobs, report, requirements, screws, slop, sweep  # noqa: E402
 
+FINE_TRIANGLES, FINE_MM = 50_000, 0.05     # no FDM printer draws a 0.05 mm difference
 SNAP_CONTACT_MM = 0.01   # snap parts are modelled touching (0 mm); this only absorbs mesh noise
 KEYS = ("name", "a", "b", "kind", "material", "gap", "tight", "loose", "limit_min", "limit_max", "status", "source")
 
@@ -111,6 +112,24 @@ def _mates(folder):
             continue
         checks.append(dict(result, name=name, a=a, b=b))
     return checks
+
+
+def fine_meshes(folder):
+    """NOTE lines for meshes with far more triangles than their shape needs: they make every check slow."""
+    out = []
+    for name in hold.models(folder):
+        path = os.path.join(folder, name)
+        if os.path.getsize(path) < hold.STL_TRIANGLE * FINE_TRIANGLES:     # binary; a text STL is bigger still
+            continue
+        try:
+            solid = slop.load(path)
+        except Exception:       # its own row says so
+            continue
+        many, enough = solid.num_tri(), solid.simplify(FINE_MM).num_tri()
+        if many > FINE_TRIANGLES and enough * 2 <= many:
+            out.append(f"{name} has {many:,} triangles; {enough:,} draw the same shape to {FINE_MM} mm. "
+                       "Export it with a coarser mesh: every check runs faster")
+    return out
 
 
 def _hold(folder, checks):
@@ -245,7 +264,7 @@ def run(folder):
     status = "PASS" if (not missing and all(c["status"] == "PASS" for c in checks + chains)
                         and all(r["status"] != "FAIL" for r in rows + swept + entry + req)) else "FAIL"     # NOTE: coupled, removable
     return {"status": status, "checks": [{k: c[k] for k in KEYS + ("loose_axis", "uneven_play", "at", "axis") if k in c} for c in checks], "hold": rows, "entry": entry,
-            "chains": chains, "sweep": swept, "unplaced": missing, "requirements": req, "notes": notes(folder) + unmeasured(checks) + ([] if checks else [NOTE_ONE_PART])
+            "chains": chains, "sweep": swept, "unplaced": missing, "requirements": req, "notes": notes(folder) + fine_meshes(folder) + unmeasured(checks) + ([] if checks else [NOTE_ONE_PART])
             + list(dict.fromkeys(n for c in checks for n in c.get("notes", ())))}
 
 

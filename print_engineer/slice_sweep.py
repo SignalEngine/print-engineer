@@ -5,8 +5,10 @@ never writes it. Stage 1: print.json's "up" and the 3 biggest flat faces turned 
 normal. A "none" row passes only if printable.check_part passes it; a supports row needs a clean slice and bed contact.
 Winner: least support material, then shortest print. Stage 2: the winner again at other infills, for the reader to pick.
 Every slice uses the profile of printers.chosen(--printer), as printable does.
-Writes <folder>/sweep.json and sweep.md. Exit 0 = every swept part has a winner, 1 = a part has none, 2 = usage or setup."""
+Writes <folder>/sweep.json and sweep.md. Exit 0 = every swept part has a winner, 1 = a part has none,
+2 = usage or setup, 3 = a part has none only because rows ran out of time (status TIMEOUT)."""
 import argparse
+import hashlib
 import json
 import math
 import os
@@ -91,10 +93,28 @@ def _row(up, supports, infill, reason=""):
             "support_blocks": None, "support_grams": None, "grams": None, "hours": None}
 
 
-def _slice(row, stl, deadline, profile, entry):
+def _reusing(run):
+    """`run`, but the same script on the same mesh with the same arguments is not run again once
+    it has answered. A run that failed or could not weigh its supports is tried again."""
+    done = {}
+
+    def once(deadline, script, stl, *args):
+        with open(stl, "rb") as f:
+            key = (script, hashlib.sha256(f.read()).digest(), args)
+        if key in done:
+            return done[key]
+        result = run(deadline, script, stl, *args)
+        if result[0] == 0 and "support grams: unknown" not in result[1]:
+            done[key] = result
+        return result
+
+    return once
+
+
+def _slice(row, stl, deadline, profile, entry, run):
     """Fills the row from one slice_gate.py run at the row's infill and the part's walls; PASS only when every number
     it needs was printed."""
-    code, out = printable._run(deadline, printable.SLICE_GATE, stl, "--supports", row["supports"],
+    code, out = run(deadline, printable.SLICE_GATE, stl, "--supports", row["supports"],
                                *jobslib.slice_flags({**entry, "infill": row["infill"]}), *profile)
     if code != 0:
         row["reason"] = f"slice_gate.py exit {code}: {' '.join(out.split())[-300:]}"
@@ -125,46 +145,48 @@ def _guarded(row, work):
     try:
         work(time.monotonic() + printable.TIMEOUT_S)
     except subprocess.TimeoutExpired:
-        row.update(status="FAIL", reason=f"timeout after {printable.TIMEOUT_S} s")
+        row.update(status="TIMEOUT", reason=f"timeout after {printable.TIMEOUT_S} s")
     except Exception as e:
         row.update(status="FAIL", reason=f"{type(e).__name__}: {e}")
     return row
 
 
-def _orient(path, up, out):
-    """(oriented stl, bed contact in mm2, fault)."""
+def _orient(path, up, out, run):
+    """(oriented stl, bed contact in mm2, fault): the fault is text, or the TimeoutExpired itself."""
     try:
         printable._oriented(path, up, out)
-        text = printable._run(time.monotonic() + printable.TIMEOUT_S, printable.VERIFY, out)[1]
+        text = run(time.monotonic() + printable.TIMEOUT_S, printable.VERIFY, out)[1]
         found = re.search(r"bed contact: (\d+) mm\^2", text)
         if not found:
             return out, None, "verify_model.py gave no bed contact figure"
         return out, int(found.group(1)), ""
-    except subprocess.TimeoutExpired:
-        return out, None, f"timeout after {printable.TIMEOUT_S} s"
+    except subprocess.TimeoutExpired as e:
+        return out, None, e
     except Exception as e:
         return out, None, f"{type(e).__name__}: {e}"
 
 
-def _stage1(path, up, oriented, supports, entry, profile):
+def _stage1(path, up, oriented, supports, entry, profile, run):
     stl, bed, fault = oriented
     row = _row(up, supports, entry["infill"])
 
     def work(deadline):
         if supports == "none":
-            judged = printable.check_part(path, {**entry, "up": up}, None, profile)    # the one rule, at the part's settings
+            judged = printable.check_part(path, {**entry, "up": up}, None, profile, run)    # the one rule, at the part's settings
             row["support_blocks"] = judged["support_blocks"]
             if judged["status"] != "PASS":
-                row["reason"] = judged["reason"]
+                row.update(status=judged["status"], reason=judged["reason"])
                 return
             deadline = time.monotonic() + printable.TIMEOUT_S           # check_part ran on its own budget
+        elif isinstance(fault, subprocess.TimeoutExpired):
+            raise fault
         elif fault:
             row["reason"] = fault
             return
         elif bed < printable.BED_MIN_MM2:
             row["reason"] = f"bed contact {bed} mm2 < {printable.BED_MIN_MM2} ({printable.BED_SOURCE})"
             return
-        _slice(row, stl, deadline, profile, entry)
+        _slice(row, stl, deadline, profile, entry, run)
 
     return _guarded(row, work)
 
@@ -186,9 +208,12 @@ def sweep_part(path, entry, pool, profile=()):
             names = orientations(ups, faces)
         except Exception as e:
             return {"rows": [_row(up, "none", infill, f"{type(e).__name__}: {e}")], "winner": None, "infill_rows": []}
-        turned = list(pool.map(lambda i: _orient(path, ups[i], os.path.join(work, f"up{i}.stl")), range(len(ups))))
-        rows = list(pool.map(lambda c: _stage1(path, ups[c[0]], turned[c[0]], c[1], entry, profile),
-                             [(i, s) for i in range(len(ups)) for s in SUPPORTS]))
+        run = _reusing(printable._run)
+        turned = list(pool.map(lambda i: _orient(path, ups[i], os.path.join(work, f"up{i}.stl"), run), range(len(ups))))
+        # "none" rows first: check_part makes the tree slice that the "tree" rows then reuse
+        todo = [(i, s) for s in ("none", "normal", "tree") for i in range(len(ups))]
+        got = dict(zip(todo, pool.map(lambda c: _stage1(path, ups[c[0]], turned[c[0]], c[1], entry, profile, run), todo)))
+        rows = [got[i, s] for i in range(len(ups)) for s in SUPPORTS]
         order = rank(rows)
         if not order:
             return {"rows": rows, "winner": None, "infill_rows": [], "orientations": names}
@@ -198,7 +223,7 @@ def sweep_part(path, entry, pool, profile=()):
         def again(percent):
             row = _row(won["up"], won["supports"], percent)
             row["support_blocks"] = won["support_blocks"]
-            return _guarded(row, lambda deadline: _slice(row, stl, deadline, profile, entry))
+            return _guarded(row, lambda deadline: _slice(row, stl, deadline, profile, entry, run))
 
         infills = list(pool.map(again, dict.fromkeys((infill, *INFILL_CHOICES))))
         return {"rows": rows, "winner": order[0], "infill_rows": infills, "orientations": names}
@@ -329,7 +354,7 @@ def main(folder, part=None, printer=None):
                 if gone:
                     print(f"NOTE saved rows dropped (members or infill missing or changed, swept again if named): {', '.join(gone)}",
                           flush=True)
-            failed = False
+            ended = []
             with ThreadPoolExecutor(jobs(os.cpu_count() or 1)) as pool, tempfile.TemporaryDirectory() as joined_dir:
                 for name in [part] if part is not None else list(todo):
                     job = todo[name]
@@ -345,21 +370,29 @@ def main(folder, part=None, printer=None):
                     if job["entry"].get("walls") is not None:
                         swept["walls"] = job["entry"]["walls"]
                     result["parts"][name] = swept
+                    late = sum(r["status"] == "TIMEOUT" for r in swept["rows"])
+                    ended.append("PASS" if swept["winner"] is not None else "TIMEOUT" if late else "FAIL")
                     if swept["winner"] is None:
-                        failed = True
-                        print(f"FAIL {name}: no row passed", flush=True)
+                        print(f"{ended[-1]} {name}: no row passed"
+                              + (f", {late} of {len(swept['rows'])} ran out of time" if late else ""), flush=True)
                     else:
                         w = swept["rows"][swept["winner"]]
                         print(f"PASS {name}: up={w['up']} supports={w['supports']} infill={_infill(w['infill'])} "
                               f"support={w['support_grams']:.1f}g total={w['grams']:.1f}g hours={w['hours']:.2f}",
                               flush=True)
+                        if late:
+                            print(f"NOTE {name}: {late} of {len(swept['rows'])} rows ran out of time, so a better way may be "
+                                  "missing", flush=True)
     except printers.SetupError as e:
         print(e, file=sys.stderr)
         return 2
 
     report.write_text(saved, json.dumps(result, indent=1))
     report.write_text(os.path.join(folder, "sweep.md"), markdown(result))
-    return 1 if failed else 0
+    status = printable.overall(ended)
+    if status == "TIMEOUT":
+        print(printable.more_time())
+    return {"PASS": 0, "TIMEOUT": 3}.get(status, 1)
 
 
 if __name__ == "__main__":
